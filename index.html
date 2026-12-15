@@ -57,7 +57,16 @@
     <section id="categories" class="screen" hidden>
       <div class="intro heading"><div><h1>微博分类</h1><p>按目标微博整理链接，管理归档及链接顺序。</p></div><button class="primary" data-action="category-new">＋ 新建分类</button></div>
       <div class="workspace category-layout">
-        <section class="card"><h2>全部分类</h2><div id="category-list" class="stack"></div></section>
+        <section class="card">
+          <div class="row spread">
+            <h2>全部分类</h2>
+            <select id="category-status" aria-label="按状态筛选分类">
+              <option value="">全部状态</option><option>进行中</option><option>已结束</option><option>已归档</option>
+            </select>
+          </div>
+          <input type="search" id="category-search" aria-label="搜索分类" placeholder="搜索名称、日期或备注">
+          <div id="category-list" class="stack"></div>
+        </section>
         <section class="card">
           <h2 id="records-title">评论链接</h2>
           <div id="records-tools" hidden>
@@ -83,6 +92,7 @@
           <p class="tip">清理浏览器数据、更换手机或更换浏览器，可能导致本地记录丢失。请定期导出 JSON，并保存到你信任的位置。</p>
           <p id="backup-date" class="muted"></p>
           <div class="row"><button class="primary" data-action="backup">导出 JSON 备份</button><button data-action="restore">导入 JSON</button></div>
+          <button class="link-button" id="legacy-backup" data-action="legacy-backup" hidden>下载升级前的 V1.0 备份</button>
           <input id="backup-file" type="file" accept=".json,application/json" hidden>
           <div class="rule"></div><button class="danger" data-action="clear">清除本地数据</button>
         </section>
@@ -94,7 +104,7 @@
           <p>Android：用 Chrome 打开，从菜单选择「安装应用」或「添加到主屏幕」。</p>
           <p>首次联网打开并完成缓存后，可以离线整理和导出。打开微博评论需联网。</p>
           <div class="row"><button id="install" data-action="install" hidden>安装应用</button><button data-action="check-update">检查更新</button></div>
-          <small>版本 1.0.0</small>
+          <small>版本 1.1.0</small>
         </section>
       </div>
     </section>

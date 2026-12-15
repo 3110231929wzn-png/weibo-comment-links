@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { directLink, parseLink, scanLinks } from '../js/links.js';
-import { newCategory, planImport, moveRecord } from '../js/categories.js';
+import { newCategory, planImport, moveRecord, listCategories, workCategories, switchCategory, chooseTemplate } from '../js/categories.js';
 import { blankTemplate } from '../js/templates.js';
 import { compose } from '../js/compose.js';
 import { freshState, validate, mergeBackup, safeWebUrl, saveState, loadState } from '../js/storage.js';
@@ -118,4 +118,52 @@ test('all offline shell assets exist and manifest uses relative app scope', asyn
     const png = await readFile(new URL('../' + src, import.meta.url));
     assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes);
   }
+});
+
+test('V1 JSON and local data keep original links, ordering, notes, templates and archive state', () => {
+  const template = blankTemplate('历史模板');
+  const old = { ...freshState(), version: 1, templates: [template] };
+  old.categories = [{ id: 'test', name: '旧分类', archived: true, url: '', note: '旧备注',
+    records: [{ ...record(large), note: '记录备注' }, record('0002')] }];
+  old.settings.template = template.id;
+  const original = JSON.stringify(old);
+  const next = validate(old);
+  assert.equal(next.version, 2);
+  assert.deepEqual(next.categories[0].records, old.categories[0].records);
+  assert.equal(next.categories[0].note, '旧备注');
+  assert.equal(next.categories[0].templateId, template.id);
+  assert.equal(next.categories[0].createdAt, null);
+  assert.deepEqual(workCategories(next.categories), []);
+  assert.deepEqual(validate(next), next);
+  assert.equal(JSON.stringify(old), original);
+  const merged = mergeBackup(freshState(), next).next;
+  assert.deepEqual(merged.categories, next.categories);
+  assert.deepEqual(merged.templates, next.templates);
+  for (const publishedAt of ['2026-02-30T10:00', '12:34', '2026-01-01T28:00']) {
+    assert.throws(() => validate({ ...next, categories: [{ ...next.categories[0], publishedAt }] }));
+  }
+});
+
+test('pinned and fallback dates, status filtering, and independent template choice', () => {
+  const a = newCategory('甲'), b = newCategory('乙'), c = newCategory('丙');
+  a.publishedAt = '2001-01-01T12:34';
+  b.publishedAt = '';
+  c.publishedAt = '2002-03-04T15:16';
+  c.ended = true;
+  c.note = '找这里';
+  const items = [a, b, c];
+  assert.deepEqual(workCategories(items), [b, c, a]);
+  a.pinned = true;
+  assert.deepEqual(workCategories(items), [a, b, c]);
+  assert.deepEqual(listCategories(items, '2002/03/04', '已结束'), [c]);
+  assert.deepEqual(listCategories(items, '这里'), [c]);
+  assert.deepEqual(listCategories(items, '甲'), [a]);
+  const state = { ...freshState(), categories: items, templates: [blankTemplate('自定义')] };
+  switchCategory(state, a.id);
+  chooseTemplate(state, state.templates[0].id);
+  switchCategory(state, b.id);
+  assert.equal(state.settings.template, null);
+  switchCategory(state, a.id);
+  assert.equal(state.settings.template, state.templates[0].id);
+  assert.deepEqual(validate(state), state);
 });

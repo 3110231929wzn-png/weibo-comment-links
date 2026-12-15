@@ -1,15 +1,18 @@
 import { scanLinks, directLink } from './links.js';
-import { newCategory, moveRecord, planImport, uid } from './categories.js';
+import { newCategory, moveRecord, planImport, uid, localMinute, displayTime, statusOf,
+  categoryDate, listCategories, workCategories, switchCategory, chooseTemplate } from './categories.js';
 import { compose } from './compose.js';
 import { blankTemplate, numbering, separators } from './templates.js';
-import { KEY, freshState, loadState, saveState, validate, mergeBackup, safeWebUrl } from './storage.js';
+import { KEY, legacyBackup, removeLegacyBackup, freshState, loadState, saveState, validate, mergeBackup, safeWebUrl } from './storage.js';
 import { $, esc, options, field, dialog, notify, copy, download } from './ui.js';
 import { initPwa, applyUpdate, checkUpdate, installApp } from './pwa.js';
 
 const basic = { ...blankTemplate('基础格式', 'basic'), numbering: 'none' };
 let state, raw, storageError, report, selectedOnly = false, viewedCategory = null;
 try {
-  ({ state, raw } = loadState());
+  const loaded = loadState();
+  ({ state, raw } = loaded);
+  if (loaded.backupFailed) notify('本地空间不足，无法自动留存旧版副本，请先导出 JSON 备份。');
 } catch (error) {
   state = freshState();
   storageError = '无法读取本地数据。原数据已保留。请检查浏览器存储，或使用有效备份覆盖恢复。' +
@@ -44,6 +47,7 @@ function editCategory(id, change) {
     const category = data.categories.find(item => item.id === id);
     if (!category) throw new Error('分类已不存在。');
     change(category, data);
+    category.updatedAt = new Date().toISOString();
   });
 }
 
@@ -79,7 +83,8 @@ function renderReport() {
 function renderWork() {
   const current = active();
   $('current-category').innerHTML = options([
-    ['', '请选择微博分类'], ...state.categories.filter(item => !item.archived).map(item => [item.id, item.name])
+    ['', '请选择微博分类'], ...workCategories(state.categories).map(item =>
+      [item.id, (item.pinned ? '置顶 · ' : '') + item.name + (item.ended ? '（已结束）' : '')])
   ], current?.id ?? '');
   $('current-count').textContent = (current?.records.length ?? 0) + ' 条有效链接';
   $('active-template').innerHTML = options([
@@ -97,17 +102,30 @@ function renderWork() {
 }
 
 function renderCategoryList() {
-  $('category-list').innerHTML = state.categories.map(item => {
+  const items = listCategories(state.categories, $('category-search').value, $('category-status').value);
+  $('category-list').innerHTML = items.map(item => {
     const link = safeWebUrl(item.url);
-    return '<article class="item' + (item.id === managed()?.id ? ' active' : '') + '"><strong>' + esc(item.name) +
-      '</strong> <span class="pill">' + item.records.length + ' 条' + (item.archived ? ' · 已归档' : '') +
-      '</span>' + (item.note ? '<p>' + esc(item.note) + '</p>' : '') +
-      (link ? '<div><a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">打开原博</a></div>' : '') +
-      '<div class="row">' + actionButton('category-view', item.archived ? '查看链接' : '切换分类', item.id) +
+    const date = categoryDate(item);
+    const when = date ? (item.publishedAt ? '发布 ' : '创建 ') + date : '时间未知';
+    return '<article class="item' + (item.id === managed()?.id ? ' active' : '') + '">' +
+      '<div class="heading"><strong class="category-name">' + esc(item.name) + '</strong>' +
+      '<span class="pill">' + statusOf(item) + '</span></div>' +
+      '<div class="category-meta">' + (item.pinned ? '<span class="pin">置顶</span>' : '') +
+      '<span>' + esc(when) + '</span><span>' + item.records.length + ' 条链接</span></div>' +
+      (item.note ? '<p>' + esc(item.note) + '</p>' : '') +
+      '<div class="category-actions">' +
+      actionButton('category-view', item.archived ? '查看链接' : '切换分类', item.id) +
+      (link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">打开原博</a>' : '') +
+      '<details><summary>更多</summary>' +
+      '<small>创建时间 ' + displayTime(item.createdAt) + '</small>' +
+      '<small>最后修改 ' + displayTime(item.updatedAt) + '</small><div class="row">' +
       actionButton('category-edit', '编辑', item.id) +
+      (link ? actionButton('copy-original', '复制原博链接', item.id) : '') +
+      actionButton('pin', item.pinned ? '取消置顶' : '置顶', item.id) +
+      (!item.archived ? actionButton('toggle-ended', item.ended ? '重新开始' : '标记结束', item.id) : '') +
       actionButton('archive', item.archived ? '恢复' : '归档', item.id) +
-      actionButton('category-delete', '删除', item.id, 'class="danger"') + '</div></article>';
-  }).join('') || empty('还没有微博分类。创建分类后即可导入链接。');
+      actionButton('category-delete', '删除', item.id, 'class="danger"') + '</div></details></div></article>';
+  }).join('') || empty(state.categories.length ? '没有符合条件的分类。' : '还没有微博分类。创建分类后即可导入链接。');
 }
 
 function matchingRecords(category = managed()) {
@@ -170,7 +188,7 @@ function render() {
 }
 
 function selectCategory(id) {
-  commit(data => { data.settings.category = id || null; });
+  commit(data => switchCategory(data, id || null));
   viewedCategory = null;
   $('record-search').value = '';
   renderCategoryList();
@@ -181,19 +199,28 @@ function categoryForm(id) {
   const category = findCategory(id);
   dialog(category ? '编辑微博分类' : '新建微博分类',
     field('name', '分类名称', category?.name, { required: true }) +
+    field('publishedAt', '原微博发布时间（选填）', category?.publishedAt ?? localMinute(), {
+      type: 'datetime-local', hint: '留空时按分类创建时间排序。'
+    }) +
     field('url', '原博链接（选填）', category?.url, { type: 'url' }) +
     field('note', '分类备注', category?.note, { multiline: true }),
     [{ label: '保存分类', run(values) {
       const name = values.name.trim(), url = values.url.trim(), note = values.note;
       if (!name) throw new Error('请输入分类名称。');
       if (url && !safeWebUrl(url)) throw new Error('请输入 HTTP 或 HTTPS 原博链接。');
-      if (category) editCategory(id, item => Object.assign(item, { name, url, note }));
+      const publishedAt = values.publishedAt;
+      if (publishedAt && !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(publishedAt)) throw new Error('请填写年月日、小时和分钟。');
+      if (category) editCategory(id, item => Object.assign(item, { name, url, note, publishedAt }));
       else {
         const item = newCategory(name, url, note);
+        item.publishedAt = publishedAt;
+        item.templateId = state.settings.defaultTemplate ?? state.settings.template;
         commit(data => {
           data.categories.push(item);
-          data.settings.category = item.id;
+          switchCategory(data, item.id);
         });
+        $('category-search').value = '';
+        $('category-status').value = '';
         viewedCategory = null;
         $('record-search').value = '';
         renderCategoryList();
@@ -271,7 +298,7 @@ function templateForm(id, duplicate = false) {
         const index = data.templates.findIndex(current => current.id === item.id);
         if (index === -1) data.templates.push(saved);
         else data.templates[index] = saved;
-        data.settings.template = item.id;
+        chooseTemplate(data, item.id);
       });
       notify('模板已保存。');
     } }]);
@@ -311,6 +338,8 @@ function replaceState(next) {
   selected.clear();
   viewedCategory = null;
   report = null;
+  $('category-search').value = '';
+  $('category-status').value = '';
   selectedOnly = false;
   $('record-search').value = '';
   render();
@@ -319,6 +348,9 @@ function replaceState(next) {
 
 const actions = {
   'category-new': () => categoryForm(),
+  'copy-original': id => copy(findCategory(id).url),
+  pin: id => editCategory(id, item => { item.pinned = !item.pinned; }),
+  'toggle-ended': id => editCategory(id, item => { item.ended = !item.ended; }),
   'category-edit': id => categoryForm(id),
   'category-view': id => {
     if (!findCategory(id).archived) selectCategory(id);
@@ -336,7 +368,7 @@ const actions = {
     editCategory(id, (item, data) => {
       item.archived = archived;
       if (archived && data.settings.category === id) {
-        data.settings.category = data.categories.find(entry => !entry.archived)?.id ?? null;
+        switchCategory(data, workCategories(data.categories)[0]?.id ?? null);
       }
     });
     if (archived && wasViewed) viewedCategory = id;
@@ -348,7 +380,7 @@ const actions = {
     '将删除「' + findCategory(id).name + '」及其中的 ' + findCategory(id).records.length + ' 条链接。', '确认删除', () => {
       commit(data => {
         data.categories = data.categories.filter(item => item.id !== id);
-        if (data.settings.category === id) data.settings.category = data.categories.find(item => !item.archived)?.id ?? null;
+        if (data.settings.category === id) switchCategory(data, workCategories(data.categories)[0]?.id ?? null);
         if (data.undo?.category === id) data.undo = null;
       });
       if (viewedCategory === id) viewedCategory = null;
@@ -399,7 +431,7 @@ const actions = {
   'template-default': id => {
     commit(data => {
       data.settings.defaultTemplate = id;
-      data.settings.template = id;
+      chooseTemplate(data, id);
     });
     notify('默认模板已设置。');
   },
@@ -409,19 +441,37 @@ const actions = {
         data.templates = data.templates.filter(item => item.id !== id);
         if (data.settings.defaultTemplate === id) data.settings.defaultTemplate = null;
         if (data.settings.template === id) data.settings.template = data.settings.defaultTemplate;
+        for (const category of data.categories) {
+          if (category.templateId === id) {
+            category.templateId = data.settings.defaultTemplate;
+            category.updatedAt = new Date().toISOString();
+          }
+        }
       });
       notify('模板已删除。');
     }),
+  'legacy-backup': () => {
+    const original = legacyBackup();
+    if (!original) throw new Error('没有可下载的旧版备份。');
+    download('weibo-backup-v1.0.json', original, 'application/json;charset=utf-8');
+    notify('已请求下载升级前的备份。');
+  },
   backup: () => {
-    commit(data => { data.settings.lastBackup = new Date().toISOString(); });
+    if (storageError) throw new Error(storageError);
+    const lastBackup = new Date().toISOString();
     download('weibo-backup-' + fileDate() + '.json',
-      JSON.stringify({ ...state, undo: null }, null, 2), 'application/json;charset=utf-8');
-    notify('已请求下载 JSON 备份。');
+      JSON.stringify({ ...state, settings: { ...state.settings, lastBackup }, undo: null }, null, 2), 'application/json;charset=utf-8');
+    try {
+      commit(data => { data.settings.lastBackup = lastBackup; });
+      notify('已请求下载 JSON 备份。');
+    } catch (error) {
+      notify('已请求下载，备份时间未保存。' + error.message);
+    }
   },
   restore: () => $('backup-file').click(),
   clear: () => confirmAction('确认清除全部本地数据',
     '此操作会清除分类、链接、模板与设置。请确认你已保存所需的 JSON 备份。', '清除全部数据',
-    () => replaceState(freshState())),
+    () => { replaceState(freshState()); removeLegacyBackup(); $('legacy-backup').hidden = true; }),
   install: installApp,
   'check-update': checkUpdate,
   'apply-update': applyUpdate
@@ -443,7 +493,7 @@ document.addEventListener('click', event => {
 $('import-form').addEventListener('submit', event => safely(() => importLinks(event)));
 $('current-category').addEventListener('change', event => safely(() => selectCategory(event.target.value)));
 $('active-template').addEventListener('change', event => safely(() => {
-  commit(data => { data.settings.template = event.target.value || null; });
+  commit(data => chooseTemplate(data, event.target.value || null));
 }));
 $('theme').addEventListener('change', event => safely(() => {
   commit(data => { data.settings.theme = event.target.value; });
@@ -452,6 +502,8 @@ $('selected-only').addEventListener('change', event => {
   selectedOnly = event.target.checked;
   renderWork();
 });
+$('category-search').addEventListener('input', renderCategoryList);
+$('category-status').addEventListener('change', renderCategoryList);
 $('record-search').addEventListener('input', renderRecords);
 $('select-visible').addEventListener('change', event => {
   const id = managed()?.id;
@@ -495,4 +547,5 @@ window.addEventListener('storage', event => {
 render();
 navigate();
 if (storageError) notify(storageError);
+else $('legacy-backup').hidden = legacyBackup() === null;
 initPwa();

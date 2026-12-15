@@ -26,11 +26,11 @@ export async function initPwa() {
   });
   try {
     registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
-    const available = () => { $('update').hidden = !registration.waiting; };
+    const available = () => { $('update').hidden = !registration.waiting && !refreshNeeded; };
     available();
-    registration.addEventListener('updatefound', () => {
-      registration.installing?.addEventListener('statechange', available);
-    });
+    const watchInstall = () => registration.installing?.addEventListener('statechange', available);
+    watchInstall();
+    registration.addEventListener('updatefound', watchInstall);
     window.addEventListener('online', () => registration.update().catch(() => {}));
   } catch {
     notify('离线缓存未就绪，仍可在线使用。');

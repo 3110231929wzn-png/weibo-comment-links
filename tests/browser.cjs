@@ -19,8 +19,8 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '1.0.0'", "prefix + 'test-update'");
-      if (updated && name === 'index.html') content = content.toString().replace('版本 1.0.0', '更新测试版本');
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '1.1.0'", "prefix + 'test-update'");
+      if (updated && name === 'index.html') content = content.toString().replace('版本 1.1.0', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
       res.end(content);
@@ -55,6 +55,7 @@ async function main() {
     const formButton = name => page.getByRole('dialog').getByRole('button', { name, exact: true });
     const category = async (name) => {
       await by('＋ 新建分类').click();
+      assert.match(await page.locator('#modal-publishedAt').inputValue(), /^\d{4}-\d\d-\d\dT\d\d:\d\d$/);
       await page.locator('#modal-name').fill(name);
       await formButton('保存分类').click();
     };
@@ -110,12 +111,50 @@ async function main() {
     assert.equal(await page.locator('#records article').count(), 1);
     await page.locator('#record-search').clear();
     const categoryB = page.locator('#category-list article').filter({ hasText: '虚构分类乙' });
-    await categoryB.getByRole('button', { name: '归档' }).click();
-    assert.match(await categoryB.textContent(), /已归档/);
-    await categoryB.getByRole('button', { name: '恢复' }).click();
-    assert.doesNotMatch(await categoryB.textContent(), /已归档/);
-    await categoryB.getByRole('button', { name: '删除' }).click();
+    const more = async (card, name) => {
+      if (await card.locator('details').getAttribute('open') === null) await card.locator('summary').click();
+      await card.getByRole('button', { name, exact: true }).click();
+    };
+    const first = page.locator('#category-list article').first();
+    await more(categoryB, '编辑');
+    await page.locator('#modal-publishedAt').fill('2005-04-03T12:36');
+    await page.locator('#modal-note').fill('测试备注');
+    await page.locator('#modal-url').fill('https://weibo.com/example');
+    await formButton('保存分类').click();
+    assert.match(await first.textContent(), /分类甲/);
+    assert.equal(await categoryB.getByText('打开原博').getAttribute('href'), 'https://weibo.com/example');
+    await more(categoryB, '复制原博链接');
+    await page.getByRole('status').getByText(/已复制/).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://weibo.com/example');
+    await more(categoryB, '置顶');
+    assert.match(await first.textContent(), /分类乙/);
+    await more(categoryB, '取消置顶');
+    assert.match(await first.textContent(), /分类甲/);
+    for (const query of ['分类乙', '2005-04-03', '测试备注']) {
+      await page.locator('#category-search').fill(query);
+      assert.equal(await page.locator('#category-list article').count(), 1);
+      assert.match(await first.textContent(), /分类乙/);
+    }
+    await page.locator('#category-search').clear();
+    await more(categoryB, '编辑');
+    await page.locator('#modal-publishedAt').clear();
+    await formButton('保存分类').click();
+    assert.match(await categoryB.textContent(), /创建 \d{4}/);
+    await more(categoryB, '标记结束');
+    await page.locator('#category-status').selectOption({ label: '已结束' });
+    assert.equal(await page.locator('#category-list article').count(), 1);
+    await more(categoryB, '归档');
+    assert.equal(await categoryB.count(), 0);
+    assert.equal(await page.locator('#current-category option').count(), 2);
+    await page.locator('#category-status').selectOption({ label: '已归档' });
+    await more(categoryB, '恢复');
+    await page.locator('#category-status').selectOption('');
+    assert.match(await categoryB.locator('.pill').textContent(), /已结束/);
+    await more(categoryB, '置顶');
+    await more(categoryB, '删除');
     await formButton('取消').click();
+    assert.ok(await noOverflow());
+    console.log('PASS dates, edit, URL copy, pin, search, statuses, archive and restore');
     assert.equal(await categoryB.count(), 1);
     await page.locator('#records input[data-rid="' + rid2 + '"]').check();
     await nav('模板');
@@ -147,8 +186,11 @@ async function main() {
     const [backup] = await Promise.all([page.waitForEvent('download'), by('导出 JSON 备份').click()]);
     const backupBuffer = await fs.readFile(await backup.path());
     const data = JSON.parse(backupBuffer);
-    assert.equal(data.version, 1);
+    assert.equal(data.version, 2);
     assert.equal(data.categories.length, 2);
+    const savedB = data.categories.find(item => item.name === '虚构分类乙');
+    assert.ok(savedB.ended && savedB.pinned && savedB.createdAt && savedB.updatedAt);
+    assert.equal(savedB.publishedAt, '');
     assert.equal(data.templates.length, 2);
     assert.ok(data.settings.lastBackup);
     await page.reload();
@@ -174,6 +216,32 @@ async function main() {
     assert.match(await page.locator('#preview').textContent(), new RegExp(rid1));
     console.log('PASS dark theme; JSON download, rejection, merge, confirmation and replace; persistence');
 
+    const key = 'weibo-comment-links:data';
+    const legacy = { ...data, version: 1, categories: data.categories.map(item => {
+      const { id, name, url, note, archived, records } = item;
+      return { id, name, url, note, archived, records };
+    }) };
+    const legacyJson = JSON.stringify(legacy);
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [key, legacyJson]);
+    await page.reload();
+    assert.match(await page.locator('#preview').textContent(), new RegExp(rid1));
+    assert.equal(await page.evaluate(key => localStorage.getItem(key + ':before-v2'), key), legacyJson);
+    await nav('分类');
+    const categoryA = page.locator('#category-list article').filter({ hasText: '虚构分类甲' });
+    await more(categoryA, '归档');
+    await more(categoryA, '恢复');
+    await categoryA.getByRole('button', { name: '切换分类' }).click();
+    await nav('工作台');
+    assert.match(await page.locator('#preview').textContent(), /测试 虚构分类甲/);
+    await nav('设置');
+    const [snapshot] = await Promise.all([page.waitForEvent('download'), by('下载升级前的 V1.0 备份').click()]);
+    assert.equal(await fs.readFile(await snapshot.path(), 'utf8'), legacyJson);
+    await offerBackup(Buffer.from(legacyJson));
+    await formButton('覆盖恢复').click();
+    await formButton('确认覆盖').click();
+    await nav('工作台');
+    assert.match(await page.locator('#preview').textContent(), new RegExp(rid1));
+    console.log('PASS legacy browser storage, original snapshot, template retention and legacy JSON restore');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cdp = await context.newCDPSession(page);
