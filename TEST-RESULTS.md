@@ -1,6 +1,6 @@
 # 1.0.0 测试结果
 
-测试数据使用虚构分类、虚构备注和虚构 RID。单元测试在 Node.js 26 上执行。浏览器回归在 Windows Chrome 的独立配置文件执行，使用 375 CSS 像素的移动视口。
+测试数据使用虚构分类、虚构备注和虚构 RID。Node.js 26 单元测试 10 项通过。浏览器回归在 Windows Chrome 的独立配置文件执行，使用 375 CSS 像素的移动视口。本地和公网版本均通过浏览器回归，模拟更新在本地执行。
 
 | 项目 | 实际结果 |
 | --- | --- |
@@ -16,7 +16,9 @@
 | 模拟版本更新提示、未提交文本保护、旧缓存清理、更新后数据保留 | 通过 |
 | iOS Safari / Android 实体机执行「添加到主屏幕」 | 未实机验证 |
 | 微博客户端对特定真实评论直达链接的打开结果 | 未验证 |
-| GitHub Pages 公网 HTTPS 访问 | 待发布验证 |
+| GitHub Pages 公网 HTTPS 访问 | HTTP 200，空白启动、离线重载及浏览器回归通过 |
+
+[正式应用](https://3110231929wzn-png.github.io/weibo-comment-links/) · [首次成功部署记录](https://github.com/3110231929wzn-png/weibo-comment-links/actions/runs/49469460430)
 
 ## 已知限制
 
