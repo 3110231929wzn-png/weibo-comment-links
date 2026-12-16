@@ -53,7 +53,7 @@ export async function checkUpdate() {
 }
 
 export function applyUpdate() {
-  if ($('modal').open || $('import-text').value.trim()) {
+  if (document.querySelector('#tasks:not([hidden]) form') || $('modal').open || $('import-text').value.trim()) {
     return notify('请先保存当前编辑或处理待导入内容。');
   }
   if (refreshNeeded) return location.reload();

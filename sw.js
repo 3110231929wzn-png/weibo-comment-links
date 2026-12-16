@@ -1,9 +1,9 @@
 const prefix = 'weibo-comment-links:' + self.registration.scope + ':';
-const cacheName = prefix + '1.1.0';
+const cacheName = prefix + '2.0.9';
 const shell = [
   './index.html', './style.css', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch.png',
-  './js/app.js', './js/ui.js', './js/pwa.js', './js/categories.js', './js/compose.js',
+  './js/app.js', './js/tasks.js', './js/task-selection.js', './js/notices.js', './js/task-store.js', './js/ui.js', './js/pwa.js', './js/categories.js', './js/compose.js',
   './js/links.js', './js/storage.js', './js/templates.js'
 ].map(path => new URL(path, self.registration.scope).href);
 const index = shell[0];

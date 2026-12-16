@@ -4,84 +4,62 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f6fb">
-  <meta name="description" content="本地整理微博评论链接，批量转换、去重与排版。">
+  <meta name="description" content="本地管理微博任务、原始通知、相关链接和评论文案。">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/apple-touch.png">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./js/app.js"></script>
-  <title>微博评论链接管理助手</title>
+  <title>微博管理工作台</title>
 </head>
 <body>
   <header class="topbar">
     <div class="frame top-inner">
-      <a class="brand" href="#work" aria-label="微博评论链接管理助手，返回工作台"><img src="./icons/icon-192.png" alt=""><span>评论链接助手</span></a>
+      <a class="brand" href="#tasks" aria-label="微博管理工作台，返回任务列表"><img src="./icons/icon-192.png" alt=""><span>微博管理工作台</span></a>
       <span class="local"><span></span> 本地工作区</span>
     </div>
   </header>
 
   <main class="frame" id="main">
-    <section id="work" class="screen">
-      <div class="intro"><h1>工作台</h1><p>收集微博评论链接，整理成可直接复制的文案。</p></div>
+    <section id="tasks" class="screen" hidden></section>
+    <section id="work" class="screen" hidden>
+      <div class="intro"><h1>微博评论链接助手</h1><p>选择或新建贴文，粘贴评论链接后导入，自动去重并编号。</p></div>
       <div class="card current">
-        <div class="current-main">
-          <label for="current-category">当前微博分类</label>
+        <label for="current-category">当前贴文</label>
+        <div class="post-picker">
           <select id="current-category"></select>
+          <button data-action="category-new" type="button" class="primary" aria-label="新建贴文" title="新建贴文">＋</button>
         </div>
-        <div class="current-extra"><span id="current-count" class="pill">0 条有效链接</span><button data-action="category-new" type="button" class="quiet">＋ 新建分类</button></div>
+        <div class="row"><span id="current-count" class="pill">0 条链接</span><div id="post-actions"></div></div>
       </div>
       <div class="workspace">
         <section class="card import-card">
           <div class="section-head"><span class="section-icon" aria-hidden="true">↳</span><div><h2>批量导入</h2><p>支持举报页链接、评论直达链接和包含链接的文本。</p></div></div>
           <form id="import-form">
             <label for="import-text">待导入内容</label>
-            <textarea id="import-text" rows="7" placeholder="在这里粘贴链接或文本…" required></textarea>
+            <textarea id="import-text" rows="4" placeholder="在这里粘贴链接或文本…" required></textarea>
             <div class="row spread"><small>按粘贴顺序保存，自动识别重复 RID。</small><button class="primary" type="submit">导入链接</button></div>
           </form>
           <div id="import-report" aria-live="polite"></div>
           <button class="link-button" id="undo" data-action="undo" type="button" hidden>撤销最近一次导入</button>
         </section>
-        <section class="card">
-          <div class="section-head"><span class="section-icon" aria-hidden="true">≡</span><div><h2>文案预览</h2><p>按当前链接顺序生成，可随时切换模板。</p></div></div>
-          <div class="compose-controls">
-            <div><label for="active-template">使用模板</label><select id="active-template"></select></div>
-            <label class="check"><input type="checkbox" id="selected-only"> 仅选中项</label>
-          </div>
-          <pre id="preview" tabindex="0" aria-label="文案预览"></pre>
-          <div class="row"><button class="primary" data-action="copy-draft" id="copy-draft">复制文案</button><button data-action="copy-preview-links" id="copy-preview-links">仅复制链接</button><button data-action="txt" id="export-txt">导出 TXT</button></div>
-        </section>
-      </div>
-      <div class="privacy"><span aria-hidden="true">◇</span> 链接和文案保存在此浏览器。<a href="#settings">备份数据</a></div>
-    </section>
-
-    <section id="categories" class="screen" hidden>
-      <div class="intro heading"><div><h1>微博分类</h1><p>按目标微博整理链接，管理归档及链接顺序。</p></div><button class="primary" data-action="category-new">＋ 新建分类</button></div>
-      <div class="workspace category-layout">
-        <section class="card">
-          <div class="row spread">
-            <h2>全部分类</h2>
-            <select id="category-status" aria-label="按状态筛选分类">
-              <option value="">全部状态</option><option>进行中</option><option>已结束</option><option>已归档</option>
-            </select>
-          </div>
-          <input type="search" id="category-search" aria-label="搜索分类" placeholder="搜索名称、日期或备注">
-          <div id="category-list" class="stack"></div>
-        </section>
-        <section class="card">
+        <section class="card comment-card" hidden>
           <h2 id="records-title">评论链接</h2>
-          <div id="records-tools" hidden>
-            <label for="record-search">搜索当前分类</label><input id="record-search" type="search" placeholder="搜索 RID、备注或原始链接">
+          <div id="records-tools">
+            <label for="record-search">搜索评论</label><input id="record-search" type="search" placeholder="搜索 RID、备注或原始链接">
             <div class="row select-tools"><label class="check"><input id="select-visible" type="checkbox"> 全选结果</label><span id="selection-count" class="muted"></span></div>
             <div class="row"><button data-action="copy-all" id="copy-all">复制全部</button><button data-action="copy-selected" id="copy-selected">复制选中</button><button class="danger" data-action="delete-selected" id="delete-selected">删除选中</button></div>
           </div>
           <div id="records" class="stack"></div>
         </section>
+        <section class="card">
+          <div class="section-head"><span class="section-icon" aria-hidden="true">≡</span><div><h2>文案预览</h2><p>可临时编辑，重新生成会替换当前预览。</p></div></div>
+          <textarea id="preview" rows="7" aria-label="文案预览"></textarea>
+          <div class="row end"><button data-action="clear-preview">清空</button><button data-action="regenerate">重新生成</button></div>
+          <div class="row"><button class="primary" data-action="copy-draft" id="copy-draft">复制文案</button><button data-action="copy-preview-links" id="copy-preview-links">仅复制链接</button><button data-action="txt" id="export-txt">导出 TXT</button><button data-action="group-export">按原微博分组导出</button></div>
+        </section>
       </div>
-    </section>
-
-    <section id="templates" class="screen" hidden>
-      <div class="intro heading"><div><h1>文案模板</h1><p>保存常用的标题、开头、链接格式和结尾。</p></div><button class="primary" data-action="template-new">＋ 新建模板</button></div>
-      <section class="card"><h2>我的模板</h2><div id="template-list" class="stack"></div></section>
+      <div class="privacy"><span aria-hidden="true">◇</span> 链接和文案保存在此浏览器。<a href="#settings">备份数据</a></div>
     </section>
 
     <section id="settings" class="screen" hidden>
@@ -89,6 +67,11 @@
       <div class="workspace">
         <section class="card">
           <h2>数据备份与恢复</h2>
+          <h3>任务中心</h3>
+          <p>任务、草稿、归档和通知模板一起备份。旧备份缺少模板时保留本机模板。</p>
+          <div class="row"><button id="task-export">导出任务 JSON</button><button id="task-import">恢复任务 JSON</button></div>
+          <input type="file" id="task-file" accept=".json" hidden>
+          <div class="rule"></div><h3>评论链接助手（以下操作不影响任务）</h3>
           <p class="tip">清理浏览器数据、更换手机或更换浏览器，可能导致本地记录丢失。请定期导出 JSON，并保存到你信任的位置。</p>
           <p id="backup-date" class="muted"></p>
           <div class="row"><button class="primary" data-action="backup">导出 JSON 备份</button><button data-action="restore">导入 JSON</button></div>
@@ -104,7 +87,7 @@
           <p>Android：用 Chrome 打开，从菜单选择「安装应用」或「添加到主屏幕」。</p>
           <p>首次联网打开并完成缓存后，可以离线整理和导出。打开微博评论需联网。</p>
           <div class="row"><button id="install" data-action="install" hidden>安装应用</button><button data-action="check-update">检查更新</button></div>
-          <small>版本 1.1.0</small>
+          <small>版本 2.0.9</small>
         </section>
       </div>
     </section>
@@ -112,9 +95,8 @@
 
   <nav class="bottom" aria-label="主导航">
     <div class="nav-inner">
-      <a href="#work" data-screen="work"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>工作台</a>
-      <a href="#categories" data-screen="categories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>分类</a>
-      <a href="#templates" data-screen="templates"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7m-7 4h7m-7 4h4"/></svg>模板</a>
+      <a href="#tasks" data-screen="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></svg>任务中心</a>
+      <a href="#work" id="assistant-home" data-screen="work"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>工具箱</a>
       <a href="#settings" data-screen="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>设置</a>
     </div>
   </nav>

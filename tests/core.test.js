@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { directLink, parseLink, scanLinks } from '../js/links.js';
-import { newCategory, planImport, moveRecord, listCategories, workCategories, switchCategory, chooseTemplate } from '../js/categories.js';
+import { newCategory, planImport, listCategories, workCategories, switchCategory } from '../js/categories.js';
 import { blankTemplate } from '../js/templates.js';
-import { compose } from '../js/compose.js';
+import { groupedComments } from '../js/compose.js';
 import { freshState, validate, mergeBackup, safeWebUrl, saveState, loadState } from '../js/storage.js';
 
 const original = rid => 'https://service.account.weibo.com/reportspamobile?type=2&rid=' + rid;
@@ -36,35 +36,23 @@ test('rejects wrong domains, paths, schemes, duplicate parameters and invalid li
   assert.equal(safeWebUrl('javascript:alert(1)'), '');
 });
 
-test('dedupes across batches and formats, surfaces cross-category conflict in order', () => {
+test('dedupes across batches and formats, preserves RIDs in other posts', () => {
   const a = newCategory('甲'), b = newCategory('乙');
   a.records.push({ ...record('1'), note: '已保存' });
   b.records.push(record('2'));
-  const { entries, duplicates } = planImport([a, b], a.id,
+  const { records, duplicates } = planImport(a,
     scanLinks([directLink('1'), original('2'), directLink('2'), original('3')].join('\n')).found);
   assert.equal(duplicates, 2);
-  assert.deepEqual(entries.map(entry => entry.record.rid), ['2', '3']);
-  assert.deepEqual(entries[0].conflicts, ['乙']);
+  assert.deepEqual(records.map(entry => entry.rid), ['2', '3']);
   assert.equal(a.records[0].note, '已保存');
 });
 
-test('order, count, selected output and renumbering follow supplied records', () => {
-  const item = newCategory('测试');
-  item.records.push(...['1', '2', '3'].map(record));
-  moveRecord(item.records, '3', -1);
-  const template = { ...blankTemplate('测试'), title: '{所属微博} {数量}', row: '{序号}{RID}', separator: 'blank' };
-  assert.equal(compose(item, template, item.records), '测试 3\n1. 1\n\n2. 3\n\n3. 2');
-  item.records.splice(1, 1);
-  assert.equal(compose(item, template, item.records), '测试 2\n1. 1\n\n2. 2');
-  assert.equal(compose(item, { ...template, numbering: 'custom', prefix: '[', suffix: ']' }, [item.records[1]]), '测试 1\n[1]2');
-});
-
-test('custom separators and fallback for circled numbers above 20', () => {
-  const template = { ...blankTemplate('测试'), numbering: 'circle', row: '{序号}{RID}',
-    separator: 'custom', delimiter: '|\\n' };
-  const text = compose(newCategory('分类'), template, Array.from({ length: 21 }, (_, index) => record(String(index + 1))));
-  assert.ok(text.startsWith('① 1|\n② 2'));
-  assert.ok(text.endsWith('⑳ 20|\n(21) 21'));
+test('preserves stored order and numbers each post without inventing missing URLs', () => {
+  const post = newCategory('甲','https://weibo.com/a');
+  post.records.push(record('3'),record('1'));
+  const block = '原微博：'+post.url+'\n1. '+directLink('3')+'\n2. '+directLink('1');
+  assert.equal(groupedComments([post]),block);
+  assert.equal(groupedComments([post,{url:'',records:[record('1')]}]),block+'\n\n1. '+directLink('1'));
 });
 
 test('validates JSON, migrates versions and rejects unsafe or damaged records', () => {
@@ -86,11 +74,12 @@ test('merge preserves existing data and detects overlaps between incoming catego
   c.records.push(record('2'));
   current.categories.push(a);
   backup.categories.push({ ...a, name: '备份名称', records: [record('1'), record('3')] }, b, c);
-  const skipped = mergeBackup(current, backup);
-  assert.deepEqual([skipped.added, skipped.duplicates, skipped.conflicts], [2, 1, 2]);
-  assert.equal(skipped.next.categories[0].name, '甲');
-  assert.equal(skipped.next.categories[0].records[0].note, '保留');
-  assert.deepEqual(mergeBackup(current, backup, true).next.categories[2].records.map(item => item.rid), ['2']);
+  const merged = mergeBackup(current, backup);
+  assert.deepEqual([merged.added, merged.duplicates], [4, 1]);
+  assert.deepEqual(merged.next.categories[1].records.map(r=>r.rid), ['1','2']);
+  assert.equal(merged.next.categories[0].name, '甲');
+  assert.equal(merged.next.categories[0].records[0].note, '保留');
+  assert.deepEqual(merged.next.categories[2].records.map(item => item.rid), ['2']);
   assert.equal(current.categories.length, 1);
 });
 
@@ -160,7 +149,7 @@ test('pinned and fallback dates, status filtering, and independent template choi
   assert.deepEqual(listCategories(items, '甲'), [a]);
   const state = { ...freshState(), categories: items, templates: [blankTemplate('自定义')] };
   switchCategory(state, a.id);
-  chooseTemplate(state, state.templates[0].id);
+  a.templateId = state.templates[0].id;
   switchCategory(state, b.id);
   assert.equal(state.settings.template, null);
   switchCategory(state, a.id);

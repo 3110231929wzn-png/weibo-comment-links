@@ -1,0 +1,127 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+module.exports = async (chromium,executablePath,base) => {
+  const dir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'task-reopen-'));
+  let browser,p;
+  async function open() {
+    browser=await chromium.launchPersistentContext(dir,{executablePath,viewport:{width:375,height:800}});
+    p=await browser.newPage();
+    p.setDefaultTimeout(5000);
+    await p.goto(base+'#tasks');
+    await p.waitForSelector('#task-query');
+  }
+  const field=name=>p.locator('#task-editor [name='+name+']');
+  const button=name=>p.getByRole('button',{name,exact:true}).click();
+  const tasks=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('weibo-comment-links:tasks')||'{"tasks":[]}').tasks);
+  const saved=()=>p.waitForFunction(()=>document.querySelector('#autosave')?.textContent.includes('已保存'));
+  const rows=()=>p.locator('.task-row');
+  const text='  原始内容\n\n  🧩 &<>  ';
+  try {
+    await open();
+    await p.click('a[href="#tasks/new"]');
+    await p.click('#assistant-home');
+    await p.waitForSelector('#work');
+    assert.equal((await tasks()).length,0);
+    await p.click('[data-screen=tasks]');
+    await p.click('a[href="#tasks/new"]');
+    await field('title').fill('临时任务');
+    await p.reload();
+    assert.equal(await field('title').inputValue(),'临时任务');
+    await field('notice').evaluate(el=>{
+      const set=Storage.prototype.setItem;
+      window.taskWrites=0;
+      Storage.prototype.setItem=function(k,v) {
+        if(k==='weibo-comment-links:tasks') window.taskWrites++;
+        return set.call(this,k,v);
+      };
+      for(let i=0;i<60;i++){
+        el.value+='字';
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+    });
+    await saved();
+    assert.equal(await p.evaluate(()=>window.taskWrites),1);
+    assert.equal((await tasks())[0].notice,'字'.repeat(60));
+    await field('notice').fill(text);
+    await field('category').selectOption('宣传');
+    await field('resident').check();
+    await field('post').fill('https://');
+    await p.fill('#batch','未识别的文字');
+    await p.click('[data-screen=settings]');
+    await p.waitForSelector('#settings');
+    assert.equal((await tasks()).length,1);
+    await p.click('[data-screen=tasks]');
+    await p.waitForSelector('#task-query');
+    assert.equal(await rows().count(),0);
+    await p.click('a[href="#tasks/drafts"]');
+    await p.click('.task-row h2 a');
+    await p.click('a[href^="#tasks/edit/"]');
+    assert.equal(await field('post').inputValue(),'https://');
+    assert.equal(await p.inputValue('#batch'),'未识别的文字');
+    await field('post').fill('https://example.org');
+    await p.fill('#batch','A https://example.org/a\nB https://example.org/b');
+    await button('识别并添加链接');
+    await p.locator('.link-fields').last().getByText('上移').click();
+    await p.getByLabel('网址 1').fill('htt');
+    await saved();
+    await browser.close();
+    await open();
+    assert.equal(await rows().count(),0);
+    await p.click('a[href="#tasks/drafts"]');
+    await p.click('.task-row h2 a');
+    await p.click('a[href^="#tasks/edit/"]');
+    assert.equal(await field('notice').inputValue(),text);
+    assert.equal(await field('category').inputValue(),'宣传');
+    assert.ok(await field('resident').isChecked());
+    assert.equal(await p.getByLabel('网址 1').inputValue(),'htt');
+    await p.getByLabel('网址 1').fill('https://example.org/b');
+    await button('发布任务');
+    await p.waitForSelector('#notice');
+    const [original]=await tasks();
+    assert.ok(original.publishedAt && !original.pending);
+    assert.equal((await tasks()).length,1);
+    await p.click('a[href^="#tasks/edit/"]');
+    await field('title').fill('未确认修改');
+    await field('notice').fill('修改版');
+    await p.reload();
+    assert.equal(await field('notice').inputValue(),'修改版');
+    await field('note').fill('离开前最后输入');
+    await p.click('[data-screen=tasks]');
+    await p.waitForSelector('.task-row');
+    assert.deepEqual(await rows().locator('h2').allTextContents(),['临时任务']);
+    assert.deepEqual((await tasks()).find(t=>t.publishedAt),original);
+    await p.click('.task-row h2 a');
+    await p.waitForSelector('#notice');
+    assert.equal(await p.innerText('#tasks h1'),'临时任务');
+    await p.click('a[href^="#tasks/edit/"]');
+    assert.equal(await field('note').inputValue(),'离开前最后输入');
+    await field('note').fill('重启后继续');
+    await saved();
+    await browser.close();
+    await open();
+    assert.deepEqual((await tasks()).find(t=>t.publishedAt),original);
+    await p.click('a[href="#tasks/drafts"]');
+    await p.click('.task-row h2 a');
+    await p.click('a[href^="#tasks/edit/"]');
+    assert.equal(await field('note').inputValue(),'重启后继续');
+    await field('note').fill('确认时的最终备注');
+    await button('保存修改');
+    await p.waitForSelector('#notice');
+    await p.reload();
+    assert.equal((await tasks()).length,1);
+    const [final]=await tasks();
+    assert.equal(final.id,original.id);
+    assert.equal(final.publishedAt,original.publishedAt);
+    assert.equal(final.title,'未确认修改');
+    assert.equal(final.notice,'修改版');
+    assert.equal(final.note,'确认时的最终备注');
+    await p.waitForTimeout(550);
+    assert.equal((await tasks()).length,1);
+    console.log('PASS autosave: refresh, navigation, two Chrome restarts, partial URLs, publish and confirm isolated edits');
+  } finally {
+    await browser?.close();
+    await fs.rm(dir,{recursive:true,force:true,maxRetries:4,retryDelay:200});
+  }
+};

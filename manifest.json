@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "微博评论链接管理助手",
-  "short_name": "评论链接助手",
+  "name": "微博管理工作台",
+  "short_name": "微博工作台",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

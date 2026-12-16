@@ -70,7 +70,7 @@ export function migrate(data) {
 export function validate(raw) {
   const data = migrate(raw);
   const { categories, templates, settings, undo } = data;
-  const invalid = () => { throw new Error('备份包含无效分类、链接、模板或设置。'); };
+  const invalid = () => { throw new Error('备份包含无效贴文、链接、模板或设置。'); };
   if (!Array.isArray(categories) || !Array.isArray(templates) || !object(settings)) invalid();
   if (!categories.every(item => object(item) && fields(item, categoryFields.slice(0, 4)) &&
       item.id && item.name.trim() && (!item.url || safeWebUrl(item.url)) && validCategoryMeta(item, templates) &&
@@ -96,16 +96,10 @@ export function validate(raw) {
   };
 }
 
-export function mergeBackup(current, backup, keepConflicts = false) {
+export function mergeBackup(current, backup) {
   const next = structuredClone(current);
   const categories = new Map(next.categories.map(item => [item.id, item]));
-  const owners = new Map();
-  const track = (rid, id) => {
-    if (!owners.has(rid)) owners.set(rid, new Set());
-    owners.get(rid).add(id);
-  };
-  for (const item of next.categories) for (const { rid } of item.records) track(rid, item.id);
-  let duplicates = 0, conflicts = 0, added = 0;
+  let duplicates = 0, added = 0;
   const now = new Date().toISOString();
   for (const item of backup.categories) {
     let target = categories.get(item.id);
@@ -118,14 +112,9 @@ export function mergeBackup(current, backup, keepConflicts = false) {
     const seen = new Set(target.records.map(record => record.rid));
     for (const record of item.records) {
       if (seen.has(record.rid)) { duplicates++; continue; }
-      if ([...(owners.get(record.rid) ?? [])].some(id => id !== item.id)) {
-        conflicts++;
-        if (!keepConflicts) continue;
-      }
       if (existing) target.updatedAt = now;
       target.records.push({ ...record });
       seen.add(record.rid);
-      track(record.rid, item.id);
       added++;
     }
   }
@@ -133,7 +122,7 @@ export function mergeBackup(current, backup, keepConflicts = false) {
   next.templates.push(...backup.templates.filter(item => !templateIds.has(item.id)).map(item => ({ ...item })));
   next.settings.defaultTemplate ??= backup.settings.defaultTemplate;
   if (!next.settings.category) switchCategory(next, workCategories(next.categories)[0]?.id ?? null);
-  return { next, duplicates, conflicts, added };
+  return { next, duplicates, added };
 }
 
 const LEGACY_KEY = KEY + ':before-v2';

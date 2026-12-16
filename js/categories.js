@@ -36,43 +36,12 @@ export function switchCategory(data, id) {
   data.settings.template = item ? item.templateId : data.settings.defaultTemplate;
 }
 
-export function chooseTemplate(data, id) {
-  data.settings.template = id;
-  const item = data.categories.find(entry => entry.id === data.settings.category);
-  if (item && item.templateId !== id) {
-    item.templateId = id;
-    item.updatedAt = new Date().toISOString();
-  }
-}
-
-export function planImport(categories, targetId, records) {
-  const target = categories.find(category => category.id === targetId);
+export function planImport(target, incoming) {
   const seen = new Set(target.records.map(record => record.rid));
-  const owners = new Map();
-  for (const category of categories) {
-    if (category.id === targetId) continue;
-    for (const { rid } of category.records) {
-      if (!owners.has(rid)) owners.set(rid, []);
-      owners.get(rid).push(category.name);
-    }
-  }
-  const entries = [];
-  let duplicates = 0;
-  for (const record of records) {
-    if (seen.has(record.rid)) {
-      duplicates++;
-      continue;
-    }
-    seen.add(record.rid);
-    entries.push({ record, conflicts: owners.get(record.rid) ?? [] });
-  }
-  return { entries, duplicates };
-}
-
-export function moveRecord(records, rid, offset) {
-  const index = records.findIndex(record => record.rid === rid);
-  const next = index + offset;
-  if (index >= 0 && next >= 0 && next < records.length) {
-    [records[index], records[next]] = [records[next], records[index]];
-  }
+  const records = incoming.filter(({ rid }) => {
+    if (seen.has(rid)) return false;
+    seen.add(rid);
+    return true;
+  });
+  return { records, duplicates: incoming.length - records.length };
 }
