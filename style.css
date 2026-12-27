@@ -139,7 +139,6 @@ dialog::backdrop{background:#17112799}
 .task-pin[aria-pressed=true],.task-post{color:var(--accent)}
 .task-pin[aria-pressed=true] svg{fill:currentColor}
 .task-post{padding:0}
-.task-dates{font-size:14px;margin-top:5px}
 @media(max-width:600px){
   .task-title{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-bottom:8px}
   .task-title .button{grid-column:2;grid-row:1}
@@ -193,12 +192,17 @@ dialog::backdrop{background:#17112799}
 .picking .picked{border-color:var(--accent);background:var(--soft)}
 .picking .task-row :is(.quick-status,.task-pin,.task-post){pointer-events:none}
 .picking .task-row{cursor:pointer}
-.picking{padding-bottom:115px}
-#batch-actions{position:fixed;bottom:calc(75px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(96%,620px);display:flex;align-items:center;gap:6px;z-index:3;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);padding:8px;border-radius:14px}
-#picked-count{margin-right:auto;font-weight:650}
-@media(max-width:520px){
-  #batch-actions{display:grid;grid-template-columns:1fr auto auto}
-  #batch-actions button{font-size:14px;padding:6px 9px}
-  #combine-tasks{grid-column:1/3;grid-row:2}
-  #finish-tasks{grid-column:3;grid-row:2}
+#batch-actions{margin:14px 0;padding:12px;border:1px solid var(--line);background:var(--surface);border-radius:14px}
+#batch-actions .row+.row{margin-top:10px}
+#generate-notice,#combine-tasks{margin-left:auto}
+#picked-count{color:var(--muted);font-size:14px}
+#batch-actions button,[data-scope]{font-size:14px;padding:6px 10px}
+#link-groups section{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+#link-groups textarea{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#link-groups h3{margin:0}
+@media(max-width:480px){
+  #batch-actions .row{gap:6px}
+  #batch-actions button{padding-inline:8px}
+  .task-actions{gap:5px}
+  .task-actions :is(button,.button){font-size:14px;padding-inline:7px}
 }

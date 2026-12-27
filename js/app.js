@@ -86,7 +86,7 @@ function rememberPreview() {
   const text=$('preview').value;
   const id=active()?.id;
   previews.set(id,{text,source:previews.get(id)?.source ?? previewSource()});
-  $('copy-draft').disabled=$('export-txt').disabled=!text;
+  $('copy-draft').disabled=!text;
 }
 function previewSource() {
   return JSON.stringify([active()?.url,outputRecords().map(r=>r.rid)]);
@@ -107,8 +107,7 @@ function chooseExport() {
       const text=groupedComments(selected);
       queueMicrotask(()=>{
         dialog('按原微博分组导出','<textarea id="group-output" aria-label="评论分组预览" readonly rows="11"></textarea>',
-          [{label:'复制全部',run:()=>copy(text)},
-           {label:'下载 TXT',tone:'quiet',run:()=>download('weibo-groups-'+fileDate()+'.txt',text,'text/plain;charset=utf-8')}]);
+          [{label:'复制全部',run:()=>copy(text)}]);
         $('group-output').value=text;
       });
     }}]);
@@ -139,7 +138,7 @@ function renderWork() {
   const text=previews.get(current?.id)?.text ?? (records.length ? draft() : '');
   $('preview').value=text;
   $('preview').placeholder=records.length?'可直接输入文案或重新生成':'导入链接后，文案会显示在这里。';
-  $('copy-draft').disabled = $('export-txt').disabled = !text;
+  $('copy-draft').disabled = !text;
   $('copy-preview-links').disabled = !records.length;
   renderReport();
 }
@@ -348,10 +347,6 @@ const actions = {
   regenerate: () => { previews.delete(active()?.id); renderWork(); },
   'copy-preview-links': () => copy(asText(outputRecords())),
   'copy-draft': () => copy($('preview').value),
-  txt: () => {
-    download('weibo-draft-' + fileDate() + '.txt', $('preview').value, 'text/plain;charset=utf-8');
-    notify('已请求下载 TXT。');
-  },
   note: rid => {
     const category = active();
     const record = category.records.find(item => item.rid === rid);

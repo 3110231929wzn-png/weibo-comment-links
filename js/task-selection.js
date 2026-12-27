@@ -15,7 +15,19 @@ export function setupSelection(refresh) {
   const cards = () => [...list.querySelectorAll('[data-pick]')];
   let hold, suppressClick = false;
   function sync() {
-    bar.hidden = !selected.size;
+    for (const button of bar.querySelectorAll('button')) button.disabled=!selected.size;
+    bar.hidden=!selected.size;
+    $('combine-tasks').disabled=selected.size<2;
+    for (const section of list.querySelectorAll('[data-group]')) {
+      const ids=[...section.querySelectorAll('[data-pick]')].map(b=>b.dataset.pick);
+      const all=ids.every(id=>selected.has(id));
+      const button=section.querySelector('[data-scope]');
+      button.textContent=all?'取消全选':'全选';
+      button.onclick=()=>{
+        for(const id of ids) all?selected.delete(id):selected.add(id);
+        sync();
+      };
+    }
     list.classList.toggle('picking', selected.size>0);
     $('picked-count').textContent = `已选择 ${selected.size} 项`;
     for (const button of cards()) {
@@ -67,10 +79,21 @@ export function setupSelection(refresh) {
     if (!suppressClick || e.detail===0) toggle(button);
     suppressClick=false;
   };
-  $('pick-visible').onclick=()=>{
-    for(const button of cards()) selected.add(button.dataset.pick);
-    sync();
-  };
+  function change(remove) {
+    try {
+      const snapshot=readTasks();
+      const ids=new Set(snapshot.tasks.filter(t=>selected.has(t.id) && t.publishedAt && !t.archived).map(t=>t.id));
+      if(!ids.size || ids.size!==selected.size) return notify('任务已变化，请刷新后重新选择');
+      if(remove && !confirm('确定永久删除选中的 '+ids.size+' 条任务及其修改稿？此操作无法撤销。')) return;
+      const next=remove ? snapshot.tasks.filter(t=>!ids.has(t.id) && !ids.has(t.sourceId))
+        : snapshot.tasks.map(t=>ids.has(t.id)?{...t,archived:true}:t);
+      saveTasks(snapshot,next);
+      refresh();
+      notify((remove?'已删除 ':'已归档 ')+ids.size+' 条任务');
+    } catch(e) {notify(e.message);}
+  }
+  $('archive-picked').onclick=()=>change(false);
+  $('delete-picked').onclick=()=>change(true);
   $('cancel-pick').onclick=()=>{selected.clear();sync();};
   $('finish-tasks').onclick=()=>{
     try {

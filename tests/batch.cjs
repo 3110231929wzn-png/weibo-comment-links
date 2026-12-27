@@ -30,9 +30,7 @@ module.exports=async (chromium,executablePath,base)=>{
     const count=async n=>assert.equal(await p.innerText('#picked-count'),'已选择 '+n+' 项');
     await card(0).locator('.pick-task').click();
     await count(1);
-    await btn('生成合并通知');
-    assert.equal(await p.inputValue('#notice-text'),'1️⃣ 通知：数据甲');
-    await btn('取消');
+    assert.ok(await p.isDisabled('#combine-tasks'));
     await card(1).locator('h2').click();
     await count(2);
     await card(1).locator('h2').click();
@@ -40,6 +38,7 @@ module.exports=async (chromium,executablePath,base)=>{
     await btn('宣传');
     await btn('全选');
     await count(2);
+    assert.ok(await p.isEnabled('#combine-tasks'));
     await btn('全部');
     await btn('全选');
     await count(3);
@@ -51,9 +50,9 @@ module.exports=async (chromium,executablePath,base)=>{
     await p.fill('#modal-name','合并');
     await p.fill('#modal-body','今日通知\n\n{任务列表}\n\n谢谢');
     await btn('保存模板');
-    const urls='相关链接：\n1. '+shared+'\n2. '+other;
-    const expected='今日通知\n\n1️⃣ 【数据丙】\n2️⃣ 【宣传乙】\n'+urls+
-      '\n3️⃣ 【数据甲】\n原帖：'+tasks[0].post+'\n'+urls+'\n\n谢谢';
+    const urls='1️⃣ '+shared+'\n\n2️⃣ '+other;
+    const expected='今日通知\n\n【数据丙】\n\n【宣传乙】\n'+urls+
+      '\n\n【数据甲】\n原博：'+tasks[0].post+'\n\n'+urls+'\n\n谢谢';
     assert.equal(await p.inputValue('#notice-text'),expected);
     await p.fill('#notice-text',expected+'！');
     await btn('复制通知');
@@ -111,8 +110,6 @@ module.exports=async (chromium,executablePath,base)=>{
     await m.tap('#cancel-pick');
     await first.tap();
     await m.waitForSelector('#generate-notice');
-    const sample=Array.from({length:11},(_,i)=>({...tasks[2],id:tasks[0].id.slice(0,-2)+String(i).padStart(2,'0'),
-      title:'任务'+(i+1),publishedAt:new Date(1700000000000-i*60000).toISOString()}));
     const raw=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).tasks,key);
     const seed=async data=>{
       await p.goto(base+'#tasks');
@@ -121,25 +118,76 @@ module.exports=async (chromium,executablePath,base)=>{
       await p.waitForSelector('[data-pick]');
     };
     const emoji='1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 1️⃣1️⃣'.split(' ');
-    for(const n of [1,5,6,10,11]){
-      const data=sample.slice(0,n).reverse();
+    for(const n of [1,5,6,10,11,12]){
+      const links=Array.from({length:n},(_,i)=>({label:'说明',url:'https://example.org/'+(i+1)}));
+      const data=[{...tasks[0],links}];
       await seed(data);
-      await p.locator('[data-pick]').last().click();
-      await btn('全选');
-      await btn('生成合并通知');
+      await card(0).locator('h2 a').click();
+      await btn('生成通知');
       assert.equal(await p.inputValue('#group-size'),'5');
       assert.ok(await p.isChecked('#group-space'));
       for(const size of [5,10]) for(const blank of [true,false]){
         await p.selectOption('#group-size',String(size));
         await p.locator('#group-space').setChecked(blank);
-        const lines=emoji.slice(0,n).map((e,i)=>e+' '+(n===1?'任务1':'【任务'+(i+1)+'】'));
-        if(blank && n>size) lines[size]='\n'+lines[size];
-        if(blank && size===5 && n===11) lines[10]='\n'+lines[10];
-        assert.equal(await p.inputValue('#notice-text'),lines.join('\n'));
+        const blocks=p.locator('#link-groups section');
+        assert.equal(await blocks.count(),Math.ceil(n/size));
+        assert.equal(await p.locator('dialog button').count(),Math.ceil(n/size)+1);
+        for(let i=0;i<n;i+=size){
+          const group=blocks.nth(i/size);
+          const part=links.slice(i,i+size);
+          const expected='原博：'+data[0].post+'\n\n'+part.map((l,j)=>emoji[j]+' '+l.url).join(blank?'\n\n':'\n');
+          const title=n>size?'第'+'一二三'[i/size]+'组':'';
+          assert.deepEqual(await group.locator('h3').allTextContents(),title?[title]:[]);
+          assert.equal(await group.locator('button').innerText(),'复制'+title);
+          assert.equal(await group.locator('small').first().innerText(),part.length+' 条链接');
+          assert.equal(await group.locator('textarea').inputValue(),expected);
+          await group.locator('button').click();
+          await group.getByText(/已复制/).waitFor();
+          assert.equal((await p.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n'),expected);
+        }
       }
       await btn('取消');
       assert.deepEqual(await raw(),data);
+      if(n===12){
+        await btn('模板通知');
+        assert.ok((await p.inputValue('#notice-text')).endsWith('1️⃣1️⃣ '+links[10].url+'\n\n1️⃣2️⃣ '+links[11].url));
+        await btn('取消');
+      }
     }
+    const mixed=[tasks[0],tasks[1],{...tasks[2],status:'待开始'},{...tasks[3],archived:false,status:'已结束'}];
+    await seed(mixed);
+    const scope=status=>p.locator('[data-group='+status+'] [data-scope]').click();
+    await scope('进行中');await count(2);
+    await p.fill('#task-query','数据甲');
+    await scope('进行中');await count(1);
+    await scope('进行中');await count(2);
+    await p.fill('#task-query','');
+    await scope('待开始');await count(3);
+    await scope('已结束');await count(4);
+    await scope('进行中');await count(2);
+    await p.fill('#task-query','数据甲');
+    await scope('进行中');await count(3);
+    await scope('进行中');await count(2);
+    await p.fill('#task-query','');
+    await scope('已结束');await count(1);
+    await btn('取消选择');
+    await card(2).locator('h2 a').click();
+    await p.click('.task-actions a');
+    await p.waitForSelector('#task-editor');
+    assert.equal(await p.inputValue('#task-editor [name=title]'),tasks[2].title);
+    await p.fill('#task-editor [name=title]','改名');
+    await btn('保存修改');
+    await p.waitForSelector('#generate-notice');
+    assert.equal((await raw())[0].title,'改名');
+    await seed(mixed);
+    await scope('进行中');
+    await btn('批量归档');
+    assert.deepEqual((await raw()).map(t=>t.archived),[true,true,false,false]);
+    await scope('待开始');
+    p.once('dialog',d=>d.dismiss());
+    await btn('批量删除');assert.equal((await raw()).length,4);
+    p.once('dialog',d=>d.accept());
+    await btn('批量删除');assert.deepEqual((await raw()).map(t=>t.id),[tasks[0].id,tasks[1].id,tasks[3].id]);
     await seed(tasks);
     await card(0).locator('.pick-task').click();
     await card(1).locator('h2').click();
@@ -156,11 +204,13 @@ module.exports=async (chromium,executablePath,base)=>{
     for(const k of ['category','resident','pinned']) delete legacy[k];
     await seed([legacy]);
     assert.deepEqual(await raw(),[legacy]);
+    assert.doesNotMatch(await card(0).innerText(),/12:01|12:10|截止/);
     await card(0).locator('h2 a').click();
     await p.click('a[href^="#tasks/edit/"]');
     await p.click('[data-work=宣传]');
     await btn('保存修改');
     await p.waitForSelector('#generate-notice');
+    assert.doesNotMatch(await p.innerText('#tasks article'),/开始时间|截止时间|12:01|12:10/);
     const [edited]=await raw();
     assert.deepEqual(edited.categories,['数据','宣传']);
     for(const k of Object.keys(legacy)) if(k!=='updatedAt') assert.deepEqual(edited[k],legacy[k]);
@@ -169,7 +219,7 @@ module.exports=async (chromium,executablePath,base)=>{
       await btn(c);
       assert.equal(await p.locator('.task-row').count(),c==='反黑'?0:1);
     }
-    console.log('PASS 20 notice combinations, cancel/confirm, archive exclusion, legacy edit and multiple filters');
+    console.log('PASS 24 link combinations, clipboard, state selection, edit/archive/delete, cancel/confirm, archive exclusion, legacy edit and multiple filters');
     console.log('PASS desktop and touch multi-select, scroll, scoped select all, order, fallback, dedup per task, clipboard and unchanged tasks');
   } finally {await browser.close();}
 };

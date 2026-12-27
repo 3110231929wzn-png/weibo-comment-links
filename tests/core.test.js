@@ -50,9 +50,9 @@ test('dedupes across batches and formats, preserves RIDs in other posts', () => 
 test('preserves stored order and numbers each post without inventing missing URLs', () => {
   const post = newCategory('甲','https://weibo.com/a');
   post.records.push(record('3'),record('1'));
-  const block = '原微博：'+post.url+'\n1. '+directLink('3')+'\n2. '+directLink('1');
+  const block = '原博：'+post.url+'\n\n1️⃣ '+directLink('3')+'\n\n2️⃣ '+directLink('1');
   assert.equal(groupedComments([post]),block);
-  assert.equal(groupedComments([post,{url:'',records:[record('1')]}]),block+'\n\n1. '+directLink('1'));
+  assert.equal(groupedComments([post,{url:'',records:[record('1')]}]),block+'\n\n1️⃣ '+directLink('1'));
 });
 
 test('validates JSON, migrates versions and rejects unsafe or damaged records', () => {

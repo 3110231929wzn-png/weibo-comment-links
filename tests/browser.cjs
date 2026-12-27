@@ -19,8 +19,8 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.0'", "prefix + 'test-update'");
-      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.0', '更新测试版本');
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.1-layout3'", "prefix + 'test-update'");
+      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.1', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
       res.end(content);
@@ -79,7 +79,7 @@ async function main() {
     await formButton('确认撤销').click();
     assert.match(await page.locator('#current-count').textContent(), /2 条/);
     console.log('PASS empty start; single and mixed batch; within/across batch dedup; invalid details; undo; long RID');
-    const expected = '1. '+direct(rid1)+'\n2. '+direct(rid2);
+    const expected = '1️⃣ '+direct(rid1)+'\n\n2️⃣ '+direct(rid2);
     assert.equal(await page.inputValue('#preview'), expected);
     await page.reload();
     assert.equal(await page.inputValue('#preview'), expected);
@@ -151,13 +151,12 @@ async function main() {
     assert.equal(await page.inputValue('#preview'), expected);
     await by('复制文案').click();
     assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n'),expected);
-    const [full] = await Promise.all([page.waitForEvent('download'), by('导出 TXT').click()]);
-    assert.equal(await fs.readFile(await full.path(),'utf8'),expected);
+    assert.equal(await page.locator('#export-txt').count(),0);
     await by('删除选中').click();
     await formButton('确认删除').click();
     await nav('工作台');
-    assert.equal(await page.inputValue('#preview'),'1. '+direct(rid1));
-    console.log('PASS independent posts, stable order, selection, clipboard, TXT, renumbering');
+    assert.equal(await page.inputValue('#preview'),'1️⃣ '+direct(rid1));
+    console.log('PASS independent posts, stable order, selection, clipboard, no TXT, renumbering');
 
     await nav('设置');
     await page.locator('#theme').selectOption('dark');
@@ -212,7 +211,7 @@ async function main() {
     await more(categoryB, '归档');
     await more(categoryB, '恢复');
     await nav('工作台');
-    assert.equal(await page.inputValue('#preview'),'1. '+direct(rid1));
+    assert.equal(await page.inputValue('#preview'),'1️⃣ '+direct(rid1));
     await nav('设置');
     const [snapshot] = await Promise.all([page.waitForEvent('download'), by('下载升级前的 V1.0 备份').click()]);
     assert.equal(await fs.readFile(await snapshot.path(), 'utf8'), legacyJson);
@@ -226,7 +225,7 @@ async function main() {
     await formButton('确认删除').click();
     assert.equal(await picker.locator('option').count(),2);
     await nav('工作台');
-    assert.equal(await page.inputValue('#preview'),'1. '+direct(rid1));
+    assert.equal(await page.inputValue('#preview'),'1️⃣ '+direct(rid1));
     console.log('PASS legacy snapshot, restore and isolated post deletion');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);

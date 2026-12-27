@@ -1,7 +1,8 @@
-import { $, copy, dialog, field, options } from './ui.js';
+import { linkText } from './compose.js';
+import { $, esc, copy, dialog, field, options } from './ui.js';
 import { saveTasks } from './task-store.js';
 
-const starter = '{任务名称}\n原帖：{原帖链接}\n{相关链接}';
+const starter = '{任务名称}\n原博：{原帖链接}\n\n{相关链接}';
 
 // Replace in one pass so braces in task titles and URLs remain literal.
 export function renderNotice(body, {title,post,links}, blocks='') {
@@ -10,11 +11,11 @@ export function renderNotice(body, {title,post,links}, blocks='') {
     '任务列表':blocks,
     '任务名称':title,
     '原帖链接':post,
-    '相关链接':urls.map((url,i)=>`${i+1}. ${url}`).join('\n')
+    '相关链接':linkText('',urls)
   };
-  const source = body.split(/\r?\n/);
+  const source = (post ? body : body.replace(/原博：\{原帖链接\}\r?\n\r?\n/g,'')).split(/\r?\n/);
   const lines = source.map((line,index)=>{
-    const heading = line.trim().match(/^(原帖(?:链接)?|相关链接)\s*[:：]?$/);
+    const heading = line.trim().match(/^(原博|原帖(?:链接)?|相关链接)\s*[:：]?$/);
     if (heading) {
       const key = heading[1]==='相关链接' ? '相关链接' : '原帖链接';
       if (!values[key] && source[index+1]?.trim()===`{${key}}`) return null;
@@ -26,20 +27,63 @@ export function renderNotice(body, {title,post,links}, blocks='') {
   return {text:lines.filter(line=>line!==null).join('\n').replace(/\n{3,}/g,'\n\n').trim(),removed:links.length-urls.length};
 }
 
-const blockFormat = '【{任务名称}】\n原帖：{原帖链接}\n相关链接：\n{相关链接}';
-function number(n) {
-  return n===10?'🔟':String(n).split('').map(d=>d+'️⃣').join('');
+const blockFormat = '【{任务名称}】\n原博：{原帖链接}\n\n{相关链接}';
+const ordinal = new Intl.NumberFormat('zh-CN-u-nu-hanidec',{useGrouping:false});
+function groupName(n) {
+  const digits=ordinal.format(n);
+  if(n<10) return '第'+digits+'组';
+  if(n<100) return '第'+(n<20?'':digits[0])+'十'+(n%10?digits[1]:'')+'组';
+  return '第'+digits+'组';
 }
 
-export function combined(body,tasks,size=5,space=true) {
+export function openGroups(tasks) {
+  dialog('生成通知',`<label>每组链接数量<select id="group-size">
+    <option value="5">5 条一组</option><option value="10">10 条一组</option></select></label>
+    <label class="check"><input type="checkbox" id="group-space" checked>链接之间空一行</label>
+    <div id="link-groups"></div>`,[]);
+  const size=$('group-size'), space=$('group-space'), root=$('link-groups');
+  function draw() {
+    const limit=Number(size.value);
+    root.replaceChildren();
+    for(const task of tasks) {
+      if(tasks.length>1) root.insertAdjacentHTML('beforeend','<h2>'+esc(task.title)+'</h2>');
+      const urls=task.links.map(l=>l.url);
+      if(!urls.length && !task.post) root.insertAdjacentHTML('beforeend','<p>暂无链接，可使用模板通知。</p>');
+      for(let i=0;i<Math.max(urls.length,task.post?1:0);i+=limit) {
+        const links=urls.slice(i,i+limit);
+        const title=urls.length>limit?groupName(i/limit+1):'';
+        const block=document.createElement('section');
+        block.innerHTML=`<div class="heading">${title?'<h3>'+title+'</h3>':''}<small>${links.length||1} 条链接</small></div>
+          <textarea aria-label="${title||'通知正文'}" rows="${Math.min(10,links.length*(space.checked?2:1)+(task.post?3:1))}" readonly></textarea>
+          <div class="row"><button type="button" class="primary">复制${title}</button><small role="status"></small></div>`;
+        const area=block.querySelector('textarea');
+        area.value=linkText(task.post,links,space.checked);
+        block.querySelector('button').onclick=async()=>{
+          for(const message of root.querySelectorAll('[role=status]')) message.textContent='';
+          const feedback=block.querySelector('[role=status]');
+          try {
+            await navigator.clipboard.writeText(area.value);
+            feedback.textContent=title+'已复制';
+          } catch {
+            area.focus();
+            area.select();
+            feedback.textContent='请手动复制已选中的链接';
+          }
+        };
+        root.append(block);
+      }
+    }
+  }
+  size.onchange=space.onchange=draw;
+  draw();
+}
+
+export function combined(body,tasks) {
   const blocks=tasks.map(task=>renderNotice(blockFormat,task));
-  const text=blocks.map((b,i)=>{
-    const separator=i===0?'':space && i%size===0?'\n\n':'\n';
-    return separator+number(i+1)+' '+b.text;
-  }).join('');
+  const text=blocks.map(b=>b.text).join('\n\n');
   const context=tasks.length===1 ? tasks[0] : {title:'',post:'',links:[]};
   const result=renderNotice(body,context,text).text;
-  return {text:body.includes('{任务列表}') || !result ? result : number(1)+' '+result,
+  return {text:result,
     removed:blocks.reduce((sum,b)=>sum+b.removed,0)};
 }
 
@@ -85,8 +129,6 @@ export function openNotices(snapshot, input) {
       </div>
       <div id="missing-list" hidden><p>此模板缺少 {任务列表}。可切换模板，或将所选任务追加到正文末尾。</p>
         <button type="button" id="append-list">追加任务列表并生成</button></div>
-      <label>每组任务数量<select id="group-size"><option value="5">5 条一组</option><option value="10">10 条一组</option></select></label>
-      <label class="row"><input type="checkbox" id="group-space" checked>组与组之间空一行</label>
       <label for="notice-text">通知正文（可修改）</label>
       <textarea id="notice-text" rows="9"></textarea>
       <small id="notice-info"></small>`,
@@ -112,12 +154,10 @@ export function openNotices(snapshot, input) {
       $('missing-list').hidden=!missing;
       $('notice-text').disabled=missing;
       $('dialog-buttons').querySelector('[type=submit]').disabled=missing;
-      $('group-size').disabled=$('group-space').disabled=missing;
       if (missing) {
         $('notice-text').value='';
         $('notice-info').textContent='';
         $('append-list').onclick=()=>{
-          $('group-size').disabled=$('group-space').disabled=false;
           $('missing-list').hidden=true;
           $('notice-text').disabled=false;
           $('dialog-buttons').querySelector('[type=submit]').disabled=false;
@@ -128,9 +168,7 @@ export function openNotices(snapshot, input) {
       fill(body);
     }
     function fill(body) {
-      const size=$('group-size'), space=$('group-space');
-      size.onchange=space.onchange=()=>fill(body);
-      const {text,removed}=combined(body,tasks,Number(size.value),space.checked);
+      const {text,removed}=combined(body,tasks);
       $('notice-text').value=text;
       $('notice-info').textContent=(removed?'本次已去除 '+removed+' 条重复链接。':'')+'仅修改本次通知，不影响任务或模板。';
     }

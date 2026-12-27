@@ -23,7 +23,7 @@ module.exports = async (p,base) => {
   await button('保存草稿');
   await p.waitForSelector('#generate-notice'); await click('‹ 返回任务列表');
   await click('无链接');
-  await click('编辑');
+  await click('编辑任务');
   await publish();
   await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
   await p.context().setOffline(true);
@@ -50,12 +50,11 @@ module.exports = async (p,base) => {
   await fits();
   await publish();
   await fits();
-  await button('复制全部链接');
-  assert.equal(await clipboard(),other+'\n'+long);
+  assert.equal(await p.locator('#copy-links').count(),0);
   await p.locator('[data-copy]').first().click();
   assert.equal(await clipboard(),other);
   assert.equal(await p.locator('.task-link a').first().getAttribute('href'),other);
-  await click('编辑');
+  await click('编辑任务');
   await fill('title','修改标题');
   await p.selectOption('#task-editor select[name=status]','已结束');
   await button('保存修改');
@@ -91,7 +90,7 @@ module.exports = async (p,base) => {
     await p.reload();
     assert.equal(await p.inputValue('.quick-status'),status);
     const original=await readTask();
-    await button('归档任务');
+    await button('归档');
     await click('‹ 返回任务列表');
     await p.waitForSelector('[data-group]');
     assert.equal(await rows.count(),2);
@@ -113,9 +112,9 @@ module.exports = async (p,base) => {
   console.log('PASS quick status list/detail, timestamps, reload and archive round trips for all three states');
   await click('修改标题');
   p.once('dialog',d=>d.dismiss());
-  await button('删除任务');
+  await button('删除');
   p.once('dialog',d=>d.accept());
-  await button('删除任务');
+  await button('删除');
   await p.waitForSelector('[data-group]');
   assert.equal(await rows.count(),2);
   await p.click('[data-screen=settings]');
@@ -174,7 +173,8 @@ module.exports = async (p,base) => {
   assert.equal(await pinned.count(),0);
   const editResident = async flag => {
     await click(titles[3]);
-    await click('编辑');
+    await click('编辑任务');
+    await p.waitForSelector('[data-work]');
     for(const b of await p.locator('[data-work]').all()) if((await b.getAttribute('aria-pressed')==='true')!==((await b.innerText())==='数据')) await b.click();
     await p.locator('[name=resident]').setChecked(flag);
     await button('保存修改');
@@ -216,7 +216,7 @@ module.exports = async (p,base) => {
   assert.deepEqual(await order(),natural);
   await click(titles[0]);
   await p.click('#tasks [data-pin]');
-  await button('归档任务');
+  await button('归档');
   await p.waitForSelector('.task-row .passive-status');
     await p.waitForURL('**/#tasks/archive');
   await p.reload();

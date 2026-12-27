@@ -1,12 +1,11 @@
 import { setupSelection, taskOrder } from './task-selection.js';
-import { openNotices } from './notices.js';
+import { openNotices, openGroups } from './notices.js';
 import { $, esc, copy, notify, download, options } from './ui.js';
 import { draftFields, taskCategories, taskKey, readTasks, saveTasks, serialize, parseTaskBackup, statuses, extractLinks } from './task-store.js';
 
 const root = $('tasks');
 const choices = (values, current) => options(values.map(v => [v,v]), current);
 const date = value => value ? new Date(value).toLocaleString('zh-CN',{hour12:false}) : '未发布';
-const minute = value => value.replace('T',' ') || '未设置';
 const label = t => esc(t.title || '未命名草稿');
 function badge(t) {
   if (!t.publishedAt || t.archived) return `<span class="pill passive-status">${t.archived?'已归档':'草稿'}</span>`;
@@ -87,7 +86,6 @@ function taskCard(t) {
     <h2><a href="#tasks/view/${t.id}">${label(t)}</a></h2>
     ${taskMeta(t)}
     <small>${t.publishedAt?'发布':'修改'}于 ${date(t.publishedAt || t.updatedAt)}</small>
-    ${t.start || t.end ? `<div class="row task-dates">${t.start?'<span>开始 '+minute(t.start)+'</span>':''}${t.end?'<span>截止 '+minute(t.end)+'</span>':''}</div>`:''}
     ${t.post?`<a class="task-post" href="${esc(t.post)}" target="_blank" rel="noreferrer">打开原帖 ↗</a>`:''}
   </article>`;
 }
@@ -117,14 +115,19 @@ function list(tasks, page) {
       ${['全部',...taskCategories].map(v=>`<button data-category="${v}" aria-pressed="${category===v}">${v}</button>`).join('')}
       <button id="resident-filter" aria-pressed="${residentOnly}">常驻</button>
     </div>
-    <div id="task-results" aria-live="polite"></div>
     ${home?`<div id="batch-actions" hidden>
-      <span id="picked-count" aria-live="polite"></span>
-      <button id="pick-visible">全选</button>
-      <button id="combine-tasks" class="primary">生成合并通知</button>
-      <button id="finish-tasks">一起结束</button>
-      <button id="cancel-pick">取消选择</button>
-    </div>`:''}`;
+      <div class="row">
+        <button id="archive-picked">批量归档</button>
+        <button id="delete-picked" class="danger">批量删除</button>
+        <button id="combine-tasks" class="primary">生成合并通知</button>
+      </div>
+      <div class="row">
+        <span id="picked-count" aria-live="polite"></span>
+        <button id="cancel-pick">取消选择</button>
+        <button id="finish-tasks">一起结束</button>
+      </div>
+    </div>`:''}
+    <div id="task-results" aria-live="polite"></div>`;
   if(home) selection=setupSelection(()=>showTasks(location.hash.slice(1)));
   function draw() {
     const rows = tasks.filter(t =>
@@ -134,7 +137,7 @@ function list(tasks, page) {
     rows.sort(taskOrder);
     const html = home ? ['进行中','待开始','已结束'].map(status=>{
       const group = rows.filter(t=>t.status===status);
-      return group.length ? `<section data-group="${status}"><h3>${status} · ${group.length}</h3>${group.map(taskCard).join('')}</section>` : '';
+      return group.length ? `<section data-group="${status}"><div class="heading"><h3>${status} · ${group.length}</h3><button data-scope>全选</button></div>${group.map(taskCard).join('')}</section>` : '';
     }).join('') : rows.map(taskCard).join('');
     $('task-results').innerHTML = html || '<p class="card">暂无符合条件的任务</p>';
     selection?.sync();
@@ -161,18 +164,20 @@ function listRoute(t) {
 function detail(snapshot,t) {
   root.innerHTML = `<a href="#${listRoute(t)}">‹ 返回任务列表</a><article class="card">
     <div class="heading"><h1>${label(t)}</h1>${taskMeta(t)}</div>
-    <p>发布时间　${date(t.publishedAt)}<br>开始时间　${minute(t.start)}<br>截止时间　${minute(t.end)}</p>
+    <div class="row task-actions"><a class="button" href="#tasks/edit/${t.id}">编辑任务</a>
+    ${t.publishedAt?`<button id="archive-task">${t.archived?'恢复任务':'归档'}</button>`:''}
+    <button id="delete-task" class="danger">删除</button>
+    <button class="primary" id="generate-notice">生成通知</button></div>
+    <p>发布时间　${date(t.publishedAt)}</p>
     ${t.post?`<a class="button quiet" href="${esc(t.post)}" target="_blank" rel="noreferrer">打开原帖 ↗</a>`:''}
-    <button class="primary" id="generate-notice">生成通知</button>
-    ${t.links.length?`<div class="heading"><h2>相关链接 · ${t.links.length}</h2><button id="copy-links">复制全部链接</button></div>
+    <button id="template-notice">模板通知</button>
+    ${t.links.length?`<div class="heading"><h2>相关链接 · ${t.links.length}</h2></div>
     ${t.links.map((l,i)=>`<div class="task-link"><a href="${esc(l.url)}" rel="noreferrer" target="_blank">${esc(l.label||'链接 '+(i+1))} ↗<br>${esc(l.url)}</a><button data-copy="${i}">复制</button></div>`).join('')}`:''}
     ${t.note?`<h3>管理员备注</h3><pre>${esc(t.note)}</pre>`:''}
     <p>最后修改　${date(t.updatedAt)}</p>
-    <div class="row"><a class="button primary" href="#tasks/edit/${t.id}">编辑</a>
-    ${t.publishedAt?`<button id="archive-task">${t.archived?'恢复任务':'归档任务'}</button>`:''}
-    <button id="delete-task" class="danger">删除任务</button></div></article>`;
-  $('generate-notice').onclick = () => openNotices(snapshot,t);
-  if (t.links.length) $('copy-links').onclick = () => copy(t.links.map(l=>l.url).join('\n'));
+</article>`;
+  $('generate-notice').onclick = () => openGroups([t]);
+  $('template-notice').onclick = () => openNotices(snapshot,t);
   root.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(t.links[b.dataset.copy].url));
   function change(remove) {
     try {

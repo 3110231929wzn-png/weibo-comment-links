@@ -11,7 +11,14 @@ export function groupedComments(categories) {
     const {links} = groups.get(key);
     for (const record of records) links.push(directLink(record.rid));
   }
-  return [...groups.values()].map(({post,links}) =>
-    (post ? '原微博：'+post+'\n' : '') + links.map((link,i)=>`${i+1}. ${link}`).join('\n')
-  ).join('\n\n');
+  return [...groups.values()].map(({post,links})=>linkText(post,links)).join('\n\n');
+}
+
+function number(n) {
+  return n===10?'🔟':String(n).split('').map(d=>d+'️⃣').join('');
+}
+
+export function linkText(post, links, space=true) {
+  const list=links.map((url,i)=>number(i+1)+' '+url).join(space?'\n\n':'\n');
+  return [post?'原博：'+post:'',list].filter(Boolean).join('\n\n');
 }
