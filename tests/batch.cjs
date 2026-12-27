@@ -124,19 +124,19 @@ module.exports=async (chromium,executablePath,base)=>{
       await seed(data);
       await card(0).locator('h2 a').click();
       await btn('生成通知');
-      assert.equal(await p.inputValue('#group-size'),'5');
+      assert.equal(await p.innerText('.notice-size [aria-pressed=true]'),'5条一组');
       assert.ok(await p.isChecked('#group-space'));
       for(const size of [5,10]) for(const blank of [true,false]){
-        await p.selectOption('#group-size',String(size));
+        await btn(size+'条一组');
         await p.locator('#group-space').setChecked(blank);
         const blocks=p.locator('#link-groups section');
         assert.equal(await blocks.count(),Math.ceil(n/size));
-        assert.equal(await p.locator('dialog button').count(),Math.ceil(n/size)+1);
+        assert.equal(await p.locator('#link-groups button').count(),Math.ceil(n/size));
         for(let i=0;i<n;i+=size){
           const group=blocks.nth(i/size);
           const part=links.slice(i,i+size);
           const title=n>size?'第'+'一二三'[i/size]+'组':'';
-          const expected=(title?title+'\n':'')+'原博：'+data[0].post+'\n\n'+part.map((l,j)=>emoji[j]+' '+l.url).join(blank?'\n\n':'\n');
+          const expected=(title?title+'\n':'')+data[0].title+'\n原博：'+data[0].post+'\n\n'+part.map((l,j)=>emoji[j]+' '+l.url).join(blank?'\n\n':'\n');
           assert.equal(await group.locator('button').innerText(),'复制'+title);
           assert.equal(await group.locator('small').first().innerText(),part.length+' 条链接');
           assert.equal(await group.locator('textarea').inputValue(),expected);
@@ -147,11 +147,6 @@ module.exports=async (chromium,executablePath,base)=>{
       }
       await btn('取消');
       assert.deepEqual(await raw(),data);
-      if(n===12){
-        await btn('模板通知');
-        assert.ok((await p.inputValue('#notice-text')).endsWith('1️⃣1️⃣ '+links[10].url+'\n\n1️⃣2️⃣ '+links[11].url));
-        await btn('取消');
-      }
     }
     const mixed=[tasks[0],tasks[1],{...tasks[2],status:'待开始'},{...tasks[3],archived:false,status:'已结束'}];
     await seed(mixed);

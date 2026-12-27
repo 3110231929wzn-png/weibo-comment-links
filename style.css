@@ -208,3 +208,6 @@ dialog::backdrop{background:#17112799}
   .task-actions{gap:5px}
   .task-actions :is(button,.button){font-size:14px;padding-inline:7px}
 }
+
+.notice-size{margin-bottom:12px}
+.notice-size button,.notice-actions button{min-height:34px;padding:6px 10px;font-size:14px}

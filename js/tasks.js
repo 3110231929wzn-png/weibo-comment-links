@@ -1,5 +1,5 @@
 import { setupSelection, taskOrder } from './task-selection.js';
-import { openNotices, openGroups } from './notices.js';
+import { openNotices } from './notices.js';
 import { $, esc, copy, notify, download, options } from './ui.js';
 import { draftFields, taskCategories, taskKey, readTasks, saveTasks, serialize, parseTaskBackup, statuses, extractLinks } from './task-store.js';
 
@@ -170,14 +170,12 @@ function detail(snapshot,t) {
     <button class="primary" id="generate-notice">生成通知</button></div>
     <p>发布时间　${date(t.publishedAt)}</p>
     ${t.post?`<a class="button quiet" href="${esc(t.post)}" target="_blank" rel="noreferrer">打开原帖 ↗</a>`:''}
-    <button id="template-notice">模板通知</button>
     ${t.links.length?`<div class="heading"><h2>相关链接 · ${t.links.length}</h2></div>
     ${t.links.map((l,i)=>`<div class="task-link"><a href="${esc(l.url)}" rel="noreferrer" target="_blank">${esc(l.label||'链接 '+(i+1))} ↗<br>${esc(l.url)}</a><button data-copy="${i}">复制</button></div>`).join('')}`:''}
     ${t.note?`<h3>管理员备注</h3><pre>${esc(t.note)}</pre>`:''}
     <p>最后修改　${date(t.updatedAt)}</p>
 </article>`;
-  $('generate-notice').onclick = () => openGroups([t]);
-  $('template-notice').onclick = () => openNotices(snapshot,t);
+  $('generate-notice').onclick = () => openNotices(snapshot,t);
   root.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(t.links[b.dataset.copy].url));
   function change(remove) {
     try {
@@ -202,7 +200,7 @@ function editor(snapshot, original) {
   }
   if (source) {
     t.archived = source.archived;
-    if (source.archived || saved?.sourceStatus===t.status) t.status = source.status;
+    t.status = source.status;
   }
   const draftId = saved?.id || crypto.randomUUID();
   const createdAt = saved?.createdAt || new Date().toISOString();
@@ -220,7 +218,6 @@ function editor(snapshot, original) {
     <label>相关链接<textarea id="batch" rows="3" placeholder="粘贴多行说明和网址，自动识别"></textarea></label>
     <button type="button" id="add-links">识别并添加链接</button>
     <div id="link-editor"></div>
-    ${t.archived ? badge(t) : `<label>状态<select name="status">${choices(statuses,t.status)}</select></label>`}
     <div class="row end">${source?'':'<button formnovalidate value="draft">保存草稿</button>'}
     <button class="primary">${source?'保存修改':'发布任务'}</button></div></form>`;
   const form=$('task-editor');
@@ -238,7 +235,7 @@ function editor(snapshot, original) {
     const fields={notice:t.notice??'',note:t.note??'',start:t.start??'',end:saved?.end??t.end??'',
       categories,category:categories[0] || '数据',...Object.fromEntries(new FormData(form))};
     fields.resident=form.elements.namedItem('resident').checked;
-    fields.status ??= t.status;
+    fields.status = t.status;
     return fields;
   }
   function flush() {

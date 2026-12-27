@@ -5,13 +5,13 @@ import { saveTasks } from './task-store.js';
 const starter = '{任务名称}\n原博：{原帖链接}\n\n{相关链接}';
 
 // Replace in one pass so braces in task titles and URLs remain literal.
-export function renderNotice(body, {title,post,links}, blocks='') {
+export function renderNotice(body, {title,post,links}, blocks='', space=true) {
   const urls = [...new Set(links.map(link=>link.url))];
   const values = {
     '任务列表':blocks,
     '任务名称':title,
     '原帖链接':post,
-    '相关链接':linkText('',urls)
+    '相关链接':linkText('',urls,space)
   };
   const source = (post ? body : body.replace(/原博：\{原帖链接\}\r?\n\r?\n/g,'')).split(/\r?\n/);
   const lines = source.map((line,index)=>{
@@ -41,24 +41,47 @@ export function openGroups(tasks, edits=null) {
     <option value="5">5 条一组</option><option value="10">10 条一组</option></select></label>
     <label class="check"><input type="checkbox" id="group-space" checked>链接之间空一行</label>
     <div id="link-groups"></div>`,[]);
-  const size=$('group-size'), space=$('group-space'), root=$('link-groups');
-  size.value=edits?'10':'5';
+  displayGroups(tasks,edits,{limit:10,spaced:true});
+}
+
+function displayGroups(tasks,edits,settings,body) {
+  const space=$('group-space'), root=$('link-groups');
+  space.checked=settings.spaced;
+  const size=$('group-size');
+  if(size) {
+    size.value=String(settings.limit);
+    size.onchange=()=>{settings.limit=Number(size.value);draw();};
+  }
+  const buttons=document.querySelectorAll('.notice-size button');
+  for(const button of buttons) button.onclick=()=>{
+    settings.limit=Number(button.dataset.size);
+    draw();
+  };
   function draw() {
-    const limit=Number(size.value);
+    const limit=settings.limit;
+    for(const button of buttons) button.setAttribute('aria-pressed',String(Number(button.dataset.size)===limit));
     root.replaceChildren();
     for(const task of tasks) {
       if(tasks.length>1) root.insertAdjacentHTML('beforeend','<h2>'+esc(task.title)+'</h2>');
       const urls=task.links.map(l=>l.url);
-      if(!urls.length && !task.post) root.insertAdjacentHTML('beforeend','<p>暂无链接，可使用模板通知。</p>');
-      for(let i=0;i<Math.max(urls.length,task.post?1:0);i+=limit) {
+      for(let i=0;i<Math.max(urls.length,1);i+=limit) {
         const links=urls.slice(i,i+limit);
         const title=urls.length>limit?groupName(i/limit+1):'';
         const block=document.createElement('section');
-        block.innerHTML=`<div class="heading"><small>${links.length||1} 条链接</small></div>
+        block.innerHTML=`<div class="heading"><small>${links.length} 条链接</small></div>
           <textarea aria-label="${title||'通知正文'}" rows="${Math.min(10,links.length*(space.checked?2:1)+(task.post?3:1))}" readonly></textarea>
           <div class="row"><button type="button" class="primary">复制${title}</button><small role="status"></small></div>`;
         const area=block.querySelector('textarea');
-        const original=(title?title+'\n':'')+linkText(task.post,links,space.checked);
+        let text=linkText(task.post,links,space.checked);
+        if(body) {
+          const part={...task,links:task.links.slice(i,i+limit)};
+          const blockText=renderNotice(blockFormat,part,'',space.checked).text;
+          const format=links.length && !/\{(相关链接|任务列表)\}/.test(body)?body+'\n\n{相关链接}':body;
+          text=renderNotice(format,part,blockText,space.checked).text;
+          area.readOnly=false;
+          area.rows=Math.max(5,area.rows);
+        }
+        const original=(title?title+'\n':'')+text;
         const copyButton=block.querySelector('button');
         area.value=edits?.get(original) ?? original;
         if(edits) {
@@ -96,7 +119,7 @@ export function openGroups(tasks, edits=null) {
       }
     }
   }
-  size.onchange=space.onchange=draw;
+  space.onchange=()=>{settings.spaced=space.checked;draw();};
   draw();
 }
 
@@ -120,10 +143,11 @@ export function openNotices(snapshot, input) {
     snapshot.notices=library=next;
   }
 
-  function edit(item,duplicate=false) {
-    const id = !duplicate && item ? item.id : crypto.randomUUID();
-    dialog(!item?'新建通知模板':duplicate?'复制通知模板':'编辑通知模板',
-      field('name','模板名称',duplicate?item.name+' 副本':item?.name,{required:true})+
+  const settings={limit:5,spaced:true};
+  function edit(item) {
+    const id = item ? item.id : crypto.randomUUID();
+    dialog(!item?'新建通知模板':'编辑通知模板',
+      field('name','模板名称',item?.name,{required:true})+
       field('body','模板正文','',{multiline:true,rows:8,required:true,
         hint:'可用变量：{任务名称}、{原帖链接}、{相关链接}。合并通知用 {任务列表}。'}),
       [{label:'保存模板',run:({name,body})=>{
@@ -131,7 +155,7 @@ export function openNotices(snapshot, input) {
         if (!name || !body.trim()) throw Error('请填写模板名称和正文');
         if (library.items.some(t=>t.name===name && t.id!==id)) throw Error('模板名称已存在');
         const next = {id,name,body};
-        const items = item && !duplicate ? library.items.map(t=>t.id===id?next:t) : [...library.items,next];
+        const items = item ? library.items.map(t=>t.id===id?next:t) : [...library.items,next];
         commit(items,library.defaultId || id);
         queueMicrotask(()=>preview(id));
       }}]);
@@ -140,25 +164,30 @@ export function openNotices(snapshot, input) {
   }
 
   function preview(selected=library.defaultId) {
-    dialog(multiple?'生成合并通知':'生成通知',`<label for="notice-choice">通知模板</label>
+    dialog(multiple?'生成合并通知':'生成通知',`${multiple?'':`<div class="row filters notice-size" role="group" aria-label="每组链接数量">
+        <button type="button" data-size="5">5条一组</button>
+        <button type="button" data-size="10">10条一组</button>
+      </div>`}
+      <label for="notice-choice">通知模板</label>
       <select id="notice-choice"></select>
       <div class="row notice-actions">
         <button type="button" id="notice-new">新建模板</button>
         <button type="button" id="notice-edit">编辑模板</button>
-        <button type="button" id="notice-clone">复制模板</button>
         <button type="button" id="notice-default">设为默认</button>
         <button type="button" id="notice-delete" class="danger">删除模板</button>
       </div>
-      <div id="missing-list" hidden><p>此模板缺少 {任务列表}。可切换模板，或将所选任务追加到正文末尾。</p>
+      ${multiple?`<div id="missing-list"  hidden><p>此模板缺少 {任务列表}。可切换模板，或将所选任务追加到正文末尾。</p>
         <button type="button" id="append-list">追加任务列表并生成</button></div>
       <label for="notice-text">通知正文（可修改）</label>
       <textarea id="notice-text" rows="9"></textarea>
+      `:`<label class="check"><input type="checkbox" id="group-space">链接之间空一行</label>
+      <div id="link-groups"></div>`}
       <small id="notice-info"></small>`,
-      [{label:'复制通知',run:()=>{
+      multiple?[{label:'复制通知',run:()=>{
         const text=$('notice-text').value;
         if (!text.trim()) throw Error('请先填写通知内容');
         copy(text);
-      }}]);
+      }}]:[]);
     const choice=$('notice-choice');
     const current=()=>library.items.find(t=>t.id===choice.value);
     function refreshOptions(id) {
@@ -166,13 +195,20 @@ export function openNotices(snapshot, input) {
       if (multiple) pairs.push(['','基础合并格式']);
       choice.innerHTML=options(pairs.length?pairs:[['','基础格式']],id);
       choice.disabled=!pairs.length;
-      for(const action of ['edit','clone','delete','default']) $('notice-'+action).disabled=!current();
+      for(const action of ['edit','delete','default']) $('notice-'+action).disabled=!current();
       $('notice-default').disabled=!current() || choice.value===library.defaultId;
     }
     function generate(id) {
       refreshOptions(id);
       const body=current()?.body ?? fallback;
-      const missing=multiple && !body.includes('{任务列表}');
+      if (!multiple) {
+        const task=tasks[0];
+        const links=[...new Map(task.links.map(link=>[link.url,link])).values()];
+        const removed=task.links.length-links.length;
+        $('notice-info').textContent=removed?'本次已去除 '+removed+' 条重复链接。':'';
+        return displayGroups([{...task,links}],null,settings,body);
+      }
+      const missing= !body.includes('{任务列表}');
       $('missing-list').hidden=!missing;
       $('notice-text').disabled=missing;
       $('dialog-buttons').querySelector('[type=submit]').disabled=missing;
@@ -205,7 +241,6 @@ export function openNotices(snapshot, input) {
     choice.onchange=()=>generate(choice.value);
     $('notice-new').onclick=()=>edit();
     $('notice-edit').onclick=()=>edit(current());
-    $('notice-clone').onclick=()=>edit(current(),true);
     $('notice-default').onclick=()=>manage(()=>{
       const id=choice.value;
       commit(library.items,id);

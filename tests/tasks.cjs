@@ -54,9 +54,10 @@ module.exports = async (p,base) => {
   await p.locator('[data-copy]').first().click();
   assert.equal(await clipboard(),other);
   assert.equal(await p.locator('.task-link a').first().getAttribute('href'),other);
+  await p.selectOption('#tasks .quick-status','已结束');
   await click('编辑任务');
   await fill('title','修改标题');
-  await p.selectOption('#task-editor select[name=status]','已结束');
+  assert.equal(await p.locator('#task-editor [name=status]').count(),0);
   await button('保存修改');
   await p.waitForSelector('#generate-notice');
   const detail=await p.innerText('#tasks article');
@@ -152,8 +153,9 @@ module.exports = async (p,base) => {
     if (i===2) {
       await fill('post','https://weibo.com/example');
     }
-    if(i>=3) await p.selectOption('#task-editor [name=status]',i===3?'待开始':'已结束');
     await publish();
+    assert.equal(await p.inputValue('#tasks .quick-status'),'进行中');
+    if(i>=3) await p.selectOption('#tasks .quick-status',i===3?'待开始':'已结束');
     await back();
     await button(cats[i]);
     assert.equal(await card(i).locator('.task-category').innerText(),cats[i]);
