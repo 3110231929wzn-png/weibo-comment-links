@@ -7,40 +7,35 @@ module.exports = async (p,base) => {
   const click = text => p.locator('#tasks').getByText(text,{exact:true}).click();
   const fill = (name,value) => p.fill('#task-editor [name="'+name+'"]',value);
   const rows = p.locator('.task-row');
-  const notice = '  首行🌟 <b>&「」\n\n  第二行\t！ \n';
   const fits = async () => assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const clipboard = async () => (await p.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n');
   const start = async title => {
     await click('＋ 新建任务');
     await fill('title',title);
-    await fill('notice',notice);
+    assert.equal(await p.locator('#task-editor :is([name=notice],[name=start],[name=end],[name=note])').count(),0);
   };
   const publish = async () => {
     await button('发布任务');
-    await p.waitForSelector('#notice');
-    assert.equal(await p.textContent('#notice'),notice);
+    await p.waitForSelector('#generate-notice');
   };
   await p.goto(base);
   await start('无链接');
   await button('保存草稿');
-  await p.waitForSelector('#notice'); await click('‹ 返回任务列表');
+  await p.waitForSelector('#generate-notice'); await click('‹ 返回任务列表');
   await click('无链接');
   await click('编辑');
   await publish();
-  await button('复制通知');
-  assert.equal(await clipboard(),notice);
   await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
   await p.context().setOffline(true);
   await p.reload();
-  assert.equal(await p.textContent('#notice'),notice);
   await p.context().setOffline(false);
   assert.equal(await p.locator('#tasks article a[target]').count(),0);
-  await p.waitForSelector('#notice'); await click('‹ 返回任务列表');
+  await p.waitForSelector('#generate-notice'); await click('‹ 返回任务列表');
   await start('仅原帖');
   await fill('post','https://weibo.com/example');
   await publish();
   assert.equal(await p.locator('#tasks article a[target]').count(),1);
-  await p.waitForSelector('#notice'); await click('‹ 返回任务列表');
+  await p.waitForSelector('#generate-notice'); await click('‹ 返回任务列表');
   await p.setViewportSize({width:320,height:740});
   await start('多链接');
   const long='https://example.org/'+ 'x'.repeat(400);
@@ -62,15 +57,12 @@ module.exports = async (p,base) => {
   assert.equal(await p.locator('.task-link a').first().getAttribute('href'),other);
   await click('编辑');
   await fill('title','修改标题');
-  await fill('notice','新通知');
-  await fill('start','2026-12-16T08:10');
-  await fill('end','2026-12-17T09:20');
   await p.selectOption('#task-editor select[name=status]','已结束');
   await button('保存修改');
-  await p.waitForSelector('#notice');
+  await p.waitForSelector('#generate-notice');
   const detail=await p.innerText('#tasks article');
-  for(const s of ['修改标题','新通知','2026-12-16 08:10','2026-12-17 09:20','已结束']) assert.ok(detail.includes(s));
-  await p.waitForSelector('#notice'); await click('‹ 返回任务列表');
+  for(const s of ['修改标题','已结束']) assert.ok(detail.includes(s));
+  await p.waitForSelector('#generate-notice'); await click('‹ 返回任务列表');
   await p.waitForSelector('.task-row');
   await fits();
   assert.equal(await rows.count(),3);
@@ -88,13 +80,13 @@ module.exports = async (p,base) => {
     assert.deepEqual(saved,{...old,status,updatedAt:saved.updatedAt});
     assert.equal(await p.innerText('#toast'),'任务状态已保存为「'+status+'」');
   };
-  await p.waitForSelector('#notice');
+  await p.waitForSelector('#generate-notice');
   await click('‹ 返回任务列表');
   await quick('[data-group=已结束] .quick-status','进行中');
   assert.equal(await p.locator('[data-group=已结束]').count(),0);
   await click('修改标题');
   for (const status of ['进行中','待开始','已结束']) {
-    await p.waitForSelector('#notice');
+    await p.waitForSelector('#generate-notice');
     if (status!=='进行中') await quick('#tasks article .quick-status',status);
     await p.reload();
     assert.equal(await p.inputValue('.quick-status'),status);
@@ -108,7 +100,7 @@ module.exports = async (p,base) => {
     await p.waitForURL('**/#tasks/archive');
     assert.equal(await rows.locator('.pill').innerText(),'已归档');
     await click('修改标题');
-    await p.waitForSelector('#notice');
+    await p.waitForSelector('#generate-notice');
     await p.reload();
     assert.equal(await p.innerText('#tasks article .pill'),'已归档');
     assert.deepEqual(await readTask(),{...original,archived:true});
@@ -141,7 +133,7 @@ module.exports = async (p,base) => {
   // Use the same isolated profile to catch accidental writes to assistant data.
   await p.reload();
   const back = async () => {
-    await p.waitForSelector('#notice');
+    await p.waitForSelector('#generate-notice');
     await click('‹ 返回任务列表');
     await p.waitForSelector('#resident-filter');
   };
@@ -154,14 +146,12 @@ module.exports = async (p,base) => {
   const pinned = p.locator('.task-row[data-pinned=true] h2');
   for (const [i,title] of titles.entries()) {
     await start(title);
-    assert.equal(await p.inputValue('[name=category]'),'数据');
+    assert.equal(await p.innerText('[data-work][aria-pressed=true]'),'数据');
     assert.equal(await p.isChecked('[name=resident]'),false);
-    await p.selectOption('[name=category]',cats[i]);
+    if(cats[i]!=='数据'){await p.click('[data-work=数据]');await p.click('[data-work='+cats[i]+']');}
     if (i<2) await p.check('[name=resident]');
     if (i===2) {
       await fill('post','https://weibo.com/example');
-      await fill('start','2026-12-17T12:30');
-      await fill('end','2026-12-18T09:10');
     }
     if(i>=3) await p.selectOption('#task-editor [name=status]',i===3?'待开始':'已结束');
     await publish();
@@ -185,7 +175,7 @@ module.exports = async (p,base) => {
   const editResident = async flag => {
     await click(titles[3]);
     await click('编辑');
-    await p.selectOption('[name=category]','数据');
+    for(const b of await p.locator('[data-work]').all()) if((await b.getAttribute('aria-pressed')==='true')!==((await b.innerText())==='数据')) await b.click();
     await p.locator('[name=resident]').setChecked(flag);
     await button('保存修改');
     await back();
@@ -257,7 +247,7 @@ module.exports = async (p,base) => {
   await p.setInputFiles('#task-file',backup);
   await p.waitForFunction(k=>localStorage.getItem(k),key);
   assert.deepEqual(JSON.parse(await raw()),snapshot);
-  const legacy = {...snapshot,tasks:snapshot.tasks.map(({category,pinned,resident,...t})=>t)};
+  const legacy = {...snapshot,tasks:snapshot.tasks.map(({category,categories,pinned,resident,...t})=>t)};
   const oldRaw = JSON.stringify(legacy);
   await p.evaluate(([k,v])=>localStorage.setItem(k,v),[key,oldRaw]);
   await p.click('[data-screen=tasks]');
@@ -275,5 +265,5 @@ module.exports = async (p,base) => {
   await p.setViewportSize({width:375,height:812});
   await p.click('#assistant-home');
   await p.waitForSelector('#work');
-  console.log('PASS tasks: draft, publish, links, copy, edit, times, search, sort, filters, archive, delete, reload, backup, 320px, unchanged assistant data');
+  console.log('PASS tasks: draft, publish, links, copy, edit, search, sort, filters, archive, delete, reload, backup, 320px, unchanged assistant data');
 };

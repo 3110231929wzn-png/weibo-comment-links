@@ -31,7 +31,7 @@ module.exports=async (chromium,executablePath,base)=>{
     await card(0).locator('.pick-task').click();
     await count(1);
     await btn('生成合并通知');
-    assert.equal(await p.inputValue('#notice-text'),'通知：数据甲');
+    assert.equal(await p.inputValue('#notice-text'),'1️⃣ 通知：数据甲');
     await btn('取消');
     await card(1).locator('h2').click();
     await count(2);
@@ -52,8 +52,8 @@ module.exports=async (chromium,executablePath,base)=>{
     await p.fill('#modal-body','今日通知\n\n{任务列表}\n\n谢谢');
     await btn('保存模板');
     const urls='相关链接：\n1. '+shared+'\n2. '+other;
-    const expected='今日通知\n\n【数据甲】\n原帖：'+tasks[0].post+'\n'+urls+
-      '\n\n【宣传乙】\n'+urls+'\n\n【数据丙】\n\n谢谢';
+    const expected='今日通知\n\n1️⃣ 【数据丙】\n2️⃣ 【宣传乙】\n'+urls+
+      '\n3️⃣ 【数据甲】\n原帖：'+tasks[0].post+'\n'+urls+'\n\n谢谢';
     assert.equal(await p.inputValue('#notice-text'),expected);
     await p.fill('#notice-text',expected+'！');
     await btn('复制通知');
@@ -110,7 +110,66 @@ module.exports=async (chromium,executablePath,base)=>{
     await m.locator('#cancel-dialog').tap();
     await m.tap('#cancel-pick');
     await first.tap();
-    await m.waitForSelector('#notice');
+    await m.waitForSelector('#generate-notice');
+    const sample=Array.from({length:11},(_,i)=>({...tasks[2],id:tasks[0].id.slice(0,-2)+String(i).padStart(2,'0'),
+      title:'任务'+(i+1),publishedAt:new Date(1700000000000-i*60000).toISOString()}));
+    const raw=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).tasks,key);
+    const seed=async data=>{
+      await p.goto(base+'#tasks');
+      await p.evaluate(([k,tasks])=>localStorage.setItem(k,JSON.stringify({version:1,tasks})),[key,data]);
+      await p.reload();
+      await p.waitForSelector('[data-pick]');
+    };
+    const emoji='1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 1️⃣1️⃣'.split(' ');
+    for(const n of [1,5,6,10,11]){
+      const data=sample.slice(0,n).reverse();
+      await seed(data);
+      await p.locator('[data-pick]').last().click();
+      await btn('全选');
+      await btn('生成合并通知');
+      assert.equal(await p.inputValue('#group-size'),'5');
+      assert.ok(await p.isChecked('#group-space'));
+      for(const size of [5,10]) for(const blank of [true,false]){
+        await p.selectOption('#group-size',String(size));
+        await p.locator('#group-space').setChecked(blank);
+        const lines=emoji.slice(0,n).map((e,i)=>e+' '+(n===1?'任务1':'【任务'+(i+1)+'】'));
+        if(blank && n>size) lines[size]='\n'+lines[size];
+        if(blank && size===5 && n===11) lines[10]='\n'+lines[10];
+        assert.equal(await p.inputValue('#notice-text'),lines.join('\n'));
+      }
+      await btn('取消');
+      assert.deepEqual(await raw(),data);
+    }
+    await seed(tasks);
+    await card(0).locator('.pick-task').click();
+    await card(1).locator('h2').click();
+    p.once('dialog',d=>d.dismiss());
+    await btn('一起结束');
+    assert.deepEqual(await raw(),tasks);
+    p.once('dialog',d=>d.accept());
+    await btn('一起结束');
+    assert.equal(await p.locator('[data-group=已结束] article').count(),2);
+    const after=await raw();
+    assert.deepEqual(after.slice(2),tasks.slice(2));
+    for(const i of [0,1]) assert.deepEqual(after[i],{...tasks[i],status:'已结束',updatedAt:after[i].updatedAt});
+    const legacy={...tasks[0],start:'2026-12-01T12:01',end:'2026-12-02T12:10',note:'旧备注'};
+    for(const k of ['category','resident','pinned']) delete legacy[k];
+    await seed([legacy]);
+    assert.deepEqual(await raw(),[legacy]);
+    await card(0).locator('h2 a').click();
+    await p.click('a[href^="#tasks/edit/"]');
+    await p.click('[data-work=宣传]');
+    await btn('保存修改');
+    await p.waitForSelector('#generate-notice');
+    const [edited]=await raw();
+    assert.deepEqual(edited.categories,['数据','宣传']);
+    for(const k of Object.keys(legacy)) if(k!=='updatedAt') assert.deepEqual(edited[k],legacy[k]);
+    await p.click('#tasks a[href="#tasks"]');
+    for(const c of ['数据','宣传','反黑']){
+      await btn(c);
+      assert.equal(await p.locator('.task-row').count(),c==='反黑'?0:1);
+    }
+    console.log('PASS 20 notice combinations, cancel/confirm, archive exclusion, legacy edit and multiple filters');
     console.log('PASS desktop and touch multi-select, scroll, scoped select all, order, fallback, dedup per task, clipboard and unchanged tasks');
   } finally {await browser.close();}
 };

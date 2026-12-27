@@ -1,9 +1,14 @@
 import { $, notify } from './ui.js';
 import { openNotices } from './notices.js';
-import { readTasks } from './task-store.js';
+import { readTasks, saveTasks } from './task-store.js';
 
 // The list owns the selection. Filtering only replaces its cards.
-export function setupSelection() {
+export function taskOrder(a,b) {
+  return Number(b.pinned)-Number(a.pinned) ||
+    Date.parse(b.publishedAt || b.updatedAt)-Date.parse(a.publishedAt || a.updatedAt);
+}
+
+export function setupSelection(refresh) {
   const list = $('task-results');
   const selected = new Set();
   const bar = $('batch-actions');
@@ -67,12 +72,26 @@ export function setupSelection() {
     sync();
   };
   $('cancel-pick').onclick=()=>{selected.clear();sync();};
+  $('finish-tasks').onclick=()=>{
+    try {
+      const snapshot=readTasks();
+      const targets=snapshot.tasks.filter(t=>selected.has(t.id) && t.publishedAt && !t.archived && t.status!=='已结束');
+      if (!targets.length) return notify('没有可结束的任务');
+      if (!confirm('确定将选中的 '+targets.length+' 条未结束任务一起设为「已结束」？')) return;
+      const now=new Date().toISOString();
+      const chosen=new Set(targets);
+      saveTasks(snapshot,snapshot.tasks.map(t=>chosen.has(t)?{...t,status:'已结束',updatedAt:now}:t));
+      refresh();
+      notify('已结束 '+targets.length+' 条任务');
+    } catch(e) {notify(e.message);}
+  };
   $('combine-tasks').onclick=()=>{
     try {
       const snapshot = readTasks();
-      const available = new Map(snapshot.tasks.filter(t=>t.publishedAt && !t.archived).map(t=>[t.id,t]));
-      const tasks = [...selected].map(id=>available.get(id));
-      if (tasks.some(t=>!t)) return notify('所选任务已变更，请刷新后重新选择。');
+      const groups=['进行中','待开始','已结束'];
+      const tasks=snapshot.tasks.filter(t=>selected.has(t.id) && t.publishedAt && !t.archived)
+        .sort((a,b)=>groups.indexOf(a.status)-groups.indexOf(b.status) || taskOrder(a,b));
+      if (tasks.length!==selected.size) return notify('所选任务已变更，请刷新后重新选择。');
       openNotices(snapshot,tasks);
     } catch (e) {notify(e.message);}
   };

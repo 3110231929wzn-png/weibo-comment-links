@@ -27,11 +27,19 @@ export function renderNotice(body, {title,post,links}, blocks='') {
 }
 
 const blockFormat = '【{任务名称}】\n原帖：{原帖链接}\n相关链接：\n{相关链接}';
-function combined(body,tasks) {
+function number(n) {
+  return n===10?'🔟':String(n).split('').map(d=>d+'️⃣').join('');
+}
+
+export function combined(body,tasks,size=5,space=true) {
   const blocks=tasks.map(task=>renderNotice(blockFormat,task));
-  const text=blocks.map(b=>b.text).join('\n\n');
+  const text=blocks.map((b,i)=>{
+    const separator=i===0?'':space && i%size===0?'\n\n':'\n';
+    return separator+number(i+1)+' '+b.text;
+  }).join('');
   const context=tasks.length===1 ? tasks[0] : {title:'',post:'',links:[]};
-  return {text:renderNotice(body,context,text).text,
+  const result=renderNotice(body,context,text).text;
+  return {text:body.includes('{任务列表}') || !result ? result : number(1)+' '+result,
     removed:blocks.reduce((sum,b)=>sum+b.removed,0)};
 }
 
@@ -51,7 +59,7 @@ export function openNotices(snapshot, input) {
     dialog(!item?'新建通知模板':duplicate?'复制通知模板':'编辑通知模板',
       field('name','模板名称',duplicate?item.name+' 副本':item?.name,{required:true})+
       field('body','模板正文','',{multiline:true,rows:8,required:true,
-        hint:'可用变量：{任务名称}、{原帖链接}、{相关链接}。合并通知用 {任务列表}，不会加入原始通知。'}),
+        hint:'可用变量：{任务名称}、{原帖链接}、{相关链接}。合并通知用 {任务列表}。'}),
       [{label:'保存模板',run:({name,body})=>{
         name=name.trim();
         if (!name || !body.trim()) throw Error('请填写模板名称和正文');
@@ -77,6 +85,8 @@ export function openNotices(snapshot, input) {
       </div>
       <div id="missing-list" hidden><p>此模板缺少 {任务列表}。可切换模板，或将所选任务追加到正文末尾。</p>
         <button type="button" id="append-list">追加任务列表并生成</button></div>
+      <label>每组任务数量<select id="group-size"><option value="5">5 条一组</option><option value="10">10 条一组</option></select></label>
+      <label class="row"><input type="checkbox" id="group-space" checked>组与组之间空一行</label>
       <label for="notice-text">通知正文（可修改）</label>
       <textarea id="notice-text" rows="9"></textarea>
       <small id="notice-info"></small>`,
@@ -102,10 +112,12 @@ export function openNotices(snapshot, input) {
       $('missing-list').hidden=!missing;
       $('notice-text').disabled=missing;
       $('dialog-buttons').querySelector('[type=submit]').disabled=missing;
+      $('group-size').disabled=$('group-space').disabled=missing;
       if (missing) {
         $('notice-text').value='';
         $('notice-info').textContent='';
         $('append-list').onclick=()=>{
+          $('group-size').disabled=$('group-space').disabled=false;
           $('missing-list').hidden=true;
           $('notice-text').disabled=false;
           $('dialog-buttons').querySelector('[type=submit]').disabled=false;
@@ -116,7 +128,9 @@ export function openNotices(snapshot, input) {
       fill(body);
     }
     function fill(body) {
-      const {text,removed}=combined(body,tasks);
+      const size=$('group-size'), space=$('group-space');
+      size.onchange=space.onchange=()=>fill(body);
+      const {text,removed}=combined(body,tasks,Number(size.value),space.checked);
       $('notice-text').value=text;
       $('notice-info').textContent=(removed?'本次已去除 '+removed+' 条重复链接。':'')+'仅修改本次通知，不影响任务或模板。';
     }

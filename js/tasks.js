@@ -1,4 +1,4 @@
-import { setupSelection } from './task-selection.js';
+import { setupSelection, taskOrder } from './task-selection.js';
 import { openNotices } from './notices.js';
 import { $, esc, copy, notify, download, options } from './ui.js';
 import { draftFields, taskCategories, taskKey, readTasks, saveTasks, serialize, parseTaskBackup, statuses, extractLinks } from './task-store.js';
@@ -72,10 +72,12 @@ export function showTasks(route) {
   }
 }
 
+const categoriesOf = t => t.categories ?? [t.category || '数据'];
+
 function taskMeta(t) {
   const pin = t.publishedAt && !t.archived ? `<button class="task-pin" data-pin="${t.id}" aria-pressed="${t.pinned}" aria-label="${t.pinned?'取消置顶':'置顶'}：${label(t)}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l-2 3v5l4 4H5l4-4V6zM12 15v7"/></svg>${t.pinned?'取消置顶':'置顶'}</button>` : '';
-  return `<div class="row task-meta"><span class="task-category">${t.category}</span>
+  return `<div class="row task-meta">${categoriesOf(t).map(c=>`<span class="task-category">${c}</span>`).join('')}
     ${t.resident?'<span class="resident-tag">常驻</span>':''}${pin}${badge(t)}</div>`;
 }
 
@@ -120,16 +122,16 @@ function list(tasks, page) {
       <span id="picked-count" aria-live="polite"></span>
       <button id="pick-visible">全选</button>
       <button id="combine-tasks" class="primary">生成合并通知</button>
+      <button id="finish-tasks">一起结束</button>
       <button id="cancel-pick">取消选择</button>
     </div>`:''}`;
-  if(home) selection=setupSelection();
+  if(home) selection=setupSelection(()=>showTasks(location.hash.slice(1)));
   function draw() {
     const rows = tasks.filter(t =>
       (drafts ? !t.publishedAt : t.publishedAt && t.archived === archive) &&
-      (category==='全部' || t.category===category) && (!residentOnly || t.resident) &&
+      (category==='全部' || categoriesOf(t).includes(category)) && (!residentOnly || t.resident) &&
       t.title.toLowerCase().includes(query.trim().toLowerCase()));
-    const time = t => Date.parse(t.publishedAt || t.updatedAt);
-    rows.sort((a,b) => (home && Number(b.pinned)-Number(a.pinned)) || time(b)-time(a));
+    rows.sort(taskOrder);
     const html = home ? ['进行中','待开始','已结束'].map(status=>{
       const group = rows.filter(t=>t.status===status);
       return group.length ? `<section data-group="${status}"><h3>${status} · ${group.length}</h3>${group.map(taskCard).join('')}</section>` : '';
@@ -161,7 +163,7 @@ function detail(snapshot,t) {
     <div class="heading"><h1>${label(t)}</h1>${taskMeta(t)}</div>
     <p>发布时间　${date(t.publishedAt)}<br>开始时间　${minute(t.start)}<br>截止时间　${minute(t.end)}</p>
     ${t.post?`<a class="button quiet" href="${esc(t.post)}" target="_blank" rel="noreferrer">打开原帖 ↗</a>`:''}
-    <div class="heading"><h2>原始通知</h2><div class="row"><button id="copy-notice">复制通知</button><button class="primary" id="generate-notice">生成通知</button></div></div><pre id="notice"></pre>
+    <button class="primary" id="generate-notice">生成通知</button>
     ${t.links.length?`<div class="heading"><h2>相关链接 · ${t.links.length}</h2><button id="copy-links">复制全部链接</button></div>
     ${t.links.map((l,i)=>`<div class="task-link"><a href="${esc(l.url)}" rel="noreferrer" target="_blank">${esc(l.label||'链接 '+(i+1))} ↗<br>${esc(l.url)}</a><button data-copy="${i}">复制</button></div>`).join('')}`:''}
     ${t.note?`<h3>管理员备注</h3><pre>${esc(t.note)}</pre>`:''}
@@ -170,8 +172,6 @@ function detail(snapshot,t) {
     ${t.publishedAt?`<button id="archive-task">${t.archived?'恢复任务':'归档任务'}</button>`:''}
     <button id="delete-task" class="danger">删除任务</button></div></article>`;
   $('generate-notice').onclick = () => openNotices(snapshot,t);
-  $('notice').textContent = t.notice;
-  $('copy-notice').onclick = () => copy(t.notice);
   if (t.links.length) $('copy-links').onclick = () => copy(t.links.map(l=>l.url).join('\n'));
   root.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(t.links[b.dataset.copy].url));
   function change(remove) {
@@ -203,30 +203,35 @@ function editor(snapshot, original) {
   const createdAt = saved?.createdAt || new Date().toISOString();
   root.innerHTML=`${back}<form id="task-editor" class="card">
     <h1>${t.id?'编辑':'新建'}任务</h1>
-    <p>带 * 的两项发布时必填。</p>
+    <p>发布时请填写任务名称。</p>
     <small id="autosave" role="status">${saved?(source?'已恢复修改稿，保存修改后更新原任务':'已恢复草稿'):source?'自动保存修改稿，确认保存后更新原任务':'输入后自动保存草稿'}</small>
     <label>任务名称 *<input name="title" required></label>
-    <label>工作分类<select name="category">${choices(taskCategories,t.category || '数据')}</select></label>
+    <div>工作分类（可多选）</div>
+    <div class="row filters" role="group" aria-label="工作分类">
+      ${taskCategories.map(c=>`<button type="button" data-work="${c}" aria-pressed="${categoriesOf(t).includes(c)}">${c}</button>`).join('')}
+    </div>
     <label class="check resident-switch">常驻任务<input type="checkbox" role="switch" name="resident" ${t.resident?'checked':''}></label>
-    <label>原始通知 *<textarea name="notice" rows="7" required placeholder="直接粘贴群内通知，保留换行与排版"></textarea></label>
     <label>原帖链接<input type="url" name="post" placeholder="https://"></label>
     <label>相关链接<textarea id="batch" rows="3" placeholder="粘贴多行说明和网址，自动识别"></textarea></label>
     <button type="button" id="add-links">识别并添加链接</button>
     <div id="link-editor"></div>
-    <label>开始时间<input type="datetime-local" name="start"></label>
-    <label>截止时间<input type="datetime-local" name="end"></label>
     ${t.archived ? badge(t) : `<label>状态<select name="status">${choices(statuses,t.status)}</select></label>`}
-    <label>备注<textarea name="note" rows="2"></textarea></label>
     <div class="row end">${source?'':'<button formnovalidate value="draft">保存草稿</button>'}
     <button class="primary">${source?'保存修改':'发布任务'}</button></div></form>`;
   const form=$('task-editor');
-  for (const key of ['title','notice','post','start','end','note']) form.elements.namedItem(key).value=t[key]??'';
+  for (const key of ['title','post']) form.elements.namedItem(key).value=t[key]??'';
   $('batch').value=saved?.pending?.batch || '';
+  for (const button of form.querySelectorAll('[data-work]')) button.onclick=()=>{
+    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+    schedule();
+  };
   const links=structuredClone(t.links);
   const hint=$('autosave');
   let timer, dirty=false;
   function values() {
-    const fields=Object.fromEntries(new FormData(form));
+    const categories=[...form.querySelectorAll('[data-work][aria-pressed=true]')].map(b=>b.dataset.work);
+    const fields={notice:t.notice??'',note:t.note??'',start:t.start??'',end:saved?.end??t.end??'',
+      categories,category:categories[0] || '数据',...Object.fromEntries(new FormData(form))};
     fields.resident=form.elements.namedItem('resident').checked;
     fields.status ??= t.status;
     return fields;
@@ -309,7 +314,7 @@ function editor(snapshot, original) {
       return;
     }
     const fields=values();
-    if (!fields.title.trim() || !fields.notice.trim()) return notify('请填写任务名称和原始通知');
+    if (!fields.title.trim()) return notify('请填写任务名称');
     if ($('batch').value.trim() && !add()) return;
     const now=new Date().toISOString();
     const item={id:draftId,createdAt,archived:false,pinned:false,...(source || saved),...fields,links,

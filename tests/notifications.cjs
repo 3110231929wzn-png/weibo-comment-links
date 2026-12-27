@@ -25,19 +25,18 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     const create=async (name,links)=>{
       await p.goto(base+'#tasks/new');
       await p.fill('[name=title]',name);
-      await p.fill('[name=notice]','绝不能自动加入的原文 🧩');
       if(links) {
         await p.fill('#task-editor [name=post]',post);
         await p.fill('#batch',[a,a,b,a].join('\n'));
       }
       await btn('发布任务');
-      await p.waitForSelector('#notice');
+      await p.waitForSelector('#generate-notice');
     };
     await create('活动',true);
     const old=await data('tasks');
     await btn('生成通知');
     await fits();
-    const expected='活动\n原帖：'+post+'\n1. '+a+'\n2. '+b;
+    const expected='1️⃣ 活动\n原帖：'+post+'\n1. '+a+'\n2. '+b;
     assert.equal(await p.inputValue('#notice-text'),expected);
     assert.match(await p.innerText('#notice-info'),/2 条/);
     await modal('新建模板');
@@ -54,7 +53,7 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     await p.reload();
     await btn('生成通知');
     await fits();
-    assert.equal(await p.inputValue('#notice-text'),'宣传 '+expected);
+    assert.equal(await p.inputValue('#notice-text'),expected.replace('活动','宣传 活动'));
     assert.equal(await p.locator('#notice-choice option').count(),2);
     await p.selectOption('#notice-choice',{label:'普通'});
     assert.equal(await p.inputValue('#notice-text'),expected);
@@ -64,11 +63,11 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     assert.deepEqual((await data('tasks')).tasks,old.tasks);
     await create('无链接',false);
     await btn('生成通知');
-    assert.equal(await p.inputValue('#notice-text'),'宣传 无链接');
+    assert.equal(await p.inputValue('#notice-text'),'1️⃣ 宣传 无链接');
     await modal('编辑模板');
     await p.fill('#modal-body','宣传 {任务名称}\n原帖：\n{原帖链接}\n相关链接：\n{相关链接}');
     await modal('保存模板');
-    assert.equal(await p.inputValue('#notice-text'),'宣传 无链接');
+    assert.equal(await p.inputValue('#notice-text'),'1️⃣ 宣传 无链接');
     await modal('取消');
     await p.click('[data-screen=settings]');
     const full=await data('tasks');

@@ -37,8 +37,8 @@ export function parseTaskBackup(raw) {
         ![t.title,t.notice,t.note].every(s => typeof s === 'string') ||
         !statuses.includes(t.status) || typeof t.archived !== 'boolean' ||
         !validTime(t.createdAt) || !validTime(t.updatedAt) ||
-        (t.publishedAt === null ? t.archived : !validTime(t.publishedAt) || !t.title.trim() || !t.notice.trim()))
-      throw Error('任务记录无效，请检查名称、原始通知和备份格式');
+        (t.publishedAt === null ? t.archived : !validTime(t.publishedAt) || !t.title.trim()))
+      throw Error('任务记录无效，请检查名称和备份格式');
     // Optional extensions to version 1. Reading an old snapshot never writes it back.
     if (['日常','未分类'].includes(t.category)) {
       t.legacyCategory = t.category;
@@ -47,6 +47,9 @@ export function parseTaskBackup(raw) {
     if (t.category === undefined) t.category = '数据';
     if (t.resident === undefined) t.resident = false;
     if (t.pinned === undefined) t.pinned = false;
+    if (t.categories !== undefined && (!Array.isArray(t.categories) ||
+        t.categories.some(c=>!taskCategories.includes(c)) || new Set(t.categories).size!==t.categories.length))
+      throw Error('工作分类无效');
     if (!taskCategories.includes(t.category) || typeof t.resident !== 'boolean' || typeof t.pinned !== 'boolean')
       throw Error('任务分类、常驻或置顶标记无效');
     if (t.pending !== undefined) {
