@@ -166,7 +166,8 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     await fits();
     const emoji='1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟'.split(' ');
     assert.ok(await p.isChecked('#group-space'));
-    assert.equal(await p.inputValue('#group-size'),'5');
+    assert.equal(await p.inputValue('#group-size'),'10');
+    assert.deepEqual(await p.locator('#link-groups .heading small').allTextContents(),['10 条链接','2 条链接']);
     for(const size of [5,10]) for(const space of [true,false]){
       await p.selectOption('#group-size',String(size));
       await p.locator('#group-space').setChecked(space);

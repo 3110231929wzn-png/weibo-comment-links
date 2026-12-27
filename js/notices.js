@@ -42,6 +42,7 @@ export function openGroups(tasks, edits=null) {
     <label class="check"><input type="checkbox" id="group-space" checked>链接之间空一行</label>
     <div id="link-groups"></div>`,[]);
   const size=$('group-size'), space=$('group-space'), root=$('link-groups');
+  size.value=edits?'10':'5';
   function draw() {
     const limit=Number(size.value);
     root.replaceChildren();
