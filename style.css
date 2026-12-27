@@ -50,7 +50,9 @@ main{padding:32px 0 calc(105px + env(safe-area-inset-bottom))}
 .post-info .row{margin-top:8px}
 #records{max-height:55vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
 @media(min-width:741px){.comment-card{grid-column:2;grid-row:1/span 2}}
-.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+#output-actions{grid-column:1/-1}
+#output-actions button{flex:1;padding-inline:5px;font-size:14px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .card{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:19px;padding:22px;box-shadow:var(--shadow)}
 .pill{display:inline-block;padding:5px 10px;border:1px solid var(--line);background:var(--soft);color:var(--accent);border-radius:25px;white-space:nowrap;font-size:13px}
 .section-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:15px}

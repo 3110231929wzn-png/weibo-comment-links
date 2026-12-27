@@ -1,11 +1,13 @@
 import { directLink, parseLink } from './links.js';
 
+export const originalPost = url => parseLink(url) ? '' : url.trim();
+
 // Map preserves first appearance. Each post without a URL keeps its own block.
 export function groupedComments(categories) {
   const groups = new Map();
   for (const {url,records} of categories) {
     if (!records.length) continue;
-    const post = parseLink(url) ? '' : url.trim();
+    const post = originalPost(url);
     const key = post || Symbol();
     if (!groups.has(key)) groups.set(key,{post,links:[]});
     const {links} = groups.get(key);

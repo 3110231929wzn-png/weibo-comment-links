@@ -19,7 +19,7 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.1-layout3'", "prefix + 'test-update'");
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.1-layout5'", "prefix + 'test-update'");
       if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.1', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
@@ -53,6 +53,12 @@ async function main() {
     const by = name => page.getByRole('button', { name, exact: true });
     const nav = async name => { await page.locator('nav').getByText(name==='工作台'?'工具箱':name, { exact: true }).click(); };
     const formButton = name => page.getByRole('dialog').getByRole('button', { name, exact: true });
+    const preview=async()=>{
+      await by('生成文案').click();
+      const value=await page.inputValue('#link-groups textarea');
+      await page.click('#cancel-dialog');
+      return value;
+    };
     const category = async (name) => {
       await by('新建贴文').click();
       assert.match(await page.locator('#modal-publishedAt').inputValue(), /^\d{4}-\d\d-\d\dT\d\d:\d\d$/);
@@ -80,24 +86,17 @@ async function main() {
     assert.match(await page.locator('#current-count').textContent(), /2 条/);
     console.log('PASS empty start; single and mixed batch; within/across batch dedup; invalid details; undo; long RID');
     const expected = '1️⃣ '+direct(rid1)+'\n\n2️⃣ '+direct(rid2);
-    assert.equal(await page.inputValue('#preview'), expected);
+    assert.equal(await preview(), expected);
     await page.reload();
-    assert.equal(await page.inputValue('#preview'), expected);
+    assert.equal(await preview(), expected);
     await category('虚构分类乙');
     await paste(direct(rid1));
     assert.match(await page.locator('#current-count').textContent(), /1 条/);
     await page.locator('#current-category').selectOption({ label: '虚构分类甲' });
     assert.match(await page.locator('#current-count').textContent(), /2 条/);
-    const item2 = page.locator('#records article').filter({ hasText: 'RID ' + rid2 });
-    await item2.getByText('查看原始链接', { exact: true }).click();
-    await item2.getByRole('link', { name: source(rid2) }).waitFor({ state: 'visible' });
+    assert.ok(await page.locator('.comment-card').isHidden());
+    assert.ok(await page.locator('.import-card + #output-actions').isVisible());
     assert.ok(await noOverflow());
-    await item2.getByRole('button', { name: '加备注' }).click();
-    await page.locator('#modal-note').fill('<虚构备注>');
-    await formButton('保存备注').click();
-    await page.locator('#record-search').fill('<虚构备注>');
-    assert.equal(await page.locator('#records article').count(), 1);
-    await page.locator('#record-search').clear();
     const picker = page.locator('#current-category');
     const categoryB = page.locator('#post-actions');
     const more = async (card, name) => {
@@ -143,20 +142,18 @@ async function main() {
     console.log('PASS dates, edit, URL copy, pin, search, statuses, archive and restore');
     await picker.selectOption({label:'虚构分类甲'});
     assert.equal(await page.inputValue('#import-text'),'暂存甲');
-    await page.locator('#records input[data-rid="' + rid2 + '"]').check();
-    await by('复制选中').click();
-    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),direct(rid2));
+    await by('复制链接').click();
+    assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n'),direct(rid1)+'\n'+direct(rid2));
     await nav('工作台');
     assert.equal(await page.locator('#selected-only').count(),0);
-    assert.equal(await page.inputValue('#preview'), expected);
-    await by('复制文案').click();
+    assert.equal(await preview(), expected);
+    await by('生成文案').click();
+    await formButton('复制').click();
+    await page.locator('#link-groups').getByText('已复制').waitFor();
+    await page.click('#cancel-dialog');
     assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n'),expected);
     assert.equal(await page.locator('#export-txt').count(),0);
-    await by('删除选中').click();
-    await formButton('确认删除').click();
-    await nav('工作台');
-    assert.equal(await page.inputValue('#preview'),'1️⃣ '+direct(rid1));
-    console.log('PASS independent posts, stable order, selection, clipboard, no TXT, renumbering');
+    console.log('PASS independent posts, stable order, hidden record list, clipboard, no TXT');
 
     await nav('设置');
     await page.locator('#theme').selectOption('dark');
@@ -179,7 +176,7 @@ async function main() {
     await page.getByRole('status').getByText(/不支持/).waitFor();
     await offerBackup(backupBuffer);
     await formButton('合并导入').click();
-    assert.match(await page.getByRole('status').textContent(), /重复 2/);
+    assert.match(await page.getByRole('status').textContent(), /重复 3/);
     await by('清除本地数据').click();
     await formButton('清除全部数据').click();
     await offerBackup(backupBuffer);
@@ -191,7 +188,7 @@ async function main() {
     await formButton('确认覆盖').click();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     await nav('工作台');
-    assert.match(await page.locator('#preview').inputValue(), new RegExp(rid1));
+    assert.match(await preview(), new RegExp(rid1));
     console.log('PASS dark theme; JSON download, rejection, merge, confirmation and replace; persistence');
 
     if (base === app.base) await require('./tasks.cjs')(page, base);
@@ -203,7 +200,7 @@ async function main() {
     const legacyJson = JSON.stringify(legacy);
     await page.evaluate(([key, value]) => localStorage.setItem(key, value), [key, legacyJson]);
     await page.reload();
-    assert.match(await page.locator('#preview').inputValue(), new RegExp(rid1));
+    assert.match(await preview(), new RegExp(rid1));
     assert.equal(await page.evaluate(key => localStorage.getItem(key + ':before-v2'), key), legacyJson);
     await page.goto(base+'#categories');
     await page.waitForSelector('#work');
@@ -211,7 +208,7 @@ async function main() {
     await more(categoryB, '归档');
     await more(categoryB, '恢复');
     await nav('工作台');
-    assert.equal(await page.inputValue('#preview'),'1️⃣ '+direct(rid1));
+    assert.equal(await preview(),expected);
     await nav('设置');
     const [snapshot] = await Promise.all([page.waitForEvent('download'), by('下载升级前的 V1.0 备份').click()]);
     assert.equal(await fs.readFile(await snapshot.path(), 'utf8'), legacyJson);
@@ -219,13 +216,13 @@ async function main() {
     await formButton('覆盖恢复').click();
     await formButton('确认覆盖').click();
     await nav('工作台');
-    assert.match(await page.locator('#preview').inputValue(), new RegExp(rid1));
+    assert.match(await preview(), new RegExp(rid1));
     await picker.selectOption(idB);
     await more(categoryB,'删除');
     await formButton('确认删除').click();
     assert.equal(await picker.locator('option').count(),2);
     await nav('工作台');
-    assert.equal(await page.inputValue('#preview'),'1️⃣ '+direct(rid1));
+    assert.equal(await preview(),expected);
     console.log('PASS legacy snapshot, restore and isolated post deletion');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -235,11 +232,11 @@ async function main() {
     assert.equal(await page.evaluate(() => window.innerWidth), 375);
     await context.setOffline(true);
     await page.reload();
-    assert.match(await page.locator('#preview').inputValue(), new RegExp(rid1));
+    assert.match(await preview(), new RegExp(rid1));
     await paste(source(rid3));
-    assert.match(await page.locator('#current-count').textContent(), /2 条/);
+    assert.match(await page.locator('#current-count').textContent(), /3 条/);
     await page.reload();
-    assert.match(await page.locator('#preview').inputValue(), new RegExp(rid3));
+    assert.match(await preview(), new RegExp(rid3));
     assert.ok(await noOverflow());
     assert.deepEqual(errors, []);
     console.log('PASS Chromium PWA installability; real offline reload and write; no page errors');
@@ -262,7 +259,7 @@ async function main() {
       await page.locator('#import-text').clear();
       await Promise.all([page.waitForEvent('load'), update.click()]);
       assert.match(await page.locator('#settings').textContent(), /更新测试版本/);
-      assert.match(await page.locator('#preview').inputValue(), new RegExp(rid3));
+      assert.match(await preview(), new RegExp(rid3));
       await secondTab.getByRole('button', { name: '更新应用' }).waitFor({ state: 'visible' });
       assert.deepEqual(await page.evaluate(async () => (await caches.keys()).map(key => key.split(':').at(-1))), ['test-update']);
       console.log('PASS PWA update prompt, draft protection, cache replacement and preservation of local data');

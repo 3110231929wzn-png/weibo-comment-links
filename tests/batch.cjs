@@ -118,7 +118,7 @@ module.exports=async (chromium,executablePath,base)=>{
       await p.waitForSelector('[data-pick]');
     };
     const emoji='1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 1️⃣1️⃣'.split(' ');
-    for(const n of [1,5,6,10,11,12]){
+    for(const n of [1,4,5,6,7,10,11,12]){
       const links=Array.from({length:n},(_,i)=>({label:'说明',url:'https://example.org/'+(i+1)}));
       const data=[{...tasks[0],links}];
       await seed(data);
@@ -135,9 +135,8 @@ module.exports=async (chromium,executablePath,base)=>{
         for(let i=0;i<n;i+=size){
           const group=blocks.nth(i/size);
           const part=links.slice(i,i+size);
-          const expected='原博：'+data[0].post+'\n\n'+part.map((l,j)=>emoji[j]+' '+l.url).join(blank?'\n\n':'\n');
           const title=n>size?'第'+'一二三'[i/size]+'组':'';
-          assert.deepEqual(await group.locator('h3').allTextContents(),title?[title]:[]);
+          const expected=(title?title+'\n':'')+'原博：'+data[0].post+'\n\n'+part.map((l,j)=>emoji[j]+' '+l.url).join(blank?'\n\n':'\n');
           assert.equal(await group.locator('button').innerText(),'复制'+title);
           assert.equal(await group.locator('small').first().innerText(),part.length+' 条链接');
           assert.equal(await group.locator('textarea').inputValue(),expected);
@@ -219,7 +218,7 @@ module.exports=async (chromium,executablePath,base)=>{
       await btn(c);
       assert.equal(await p.locator('.task-row').count(),c==='反黑'?0:1);
     }
-    console.log('PASS 24 link combinations, clipboard, state selection, edit/archive/delete, cancel/confirm, archive exclusion, legacy edit and multiple filters');
+    console.log('PASS 32 link combinations, clipboard, state selection, edit/archive/delete, cancel/confirm, archive exclusion, legacy edit and multiple filters');
     console.log('PASS desktop and touch multi-select, scroll, scoped select all, order, fallback, dedup per task, clipboard and unchanged tasks');
   } finally {await browser.close();}
 };

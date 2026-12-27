@@ -2,7 +2,8 @@ import { showTasks, leaveEditor } from './tasks.js';
 import { scanLinks, directLink } from './links.js';
 import { newCategory, planImport, localMinute, displayTime, statusOf,
   categoryDate, listCategories, workCategories, switchCategory } from './categories.js';
-import { groupedComments } from './compose.js';
+import { openGroups } from './notices.js';
+import { groupedComments, originalPost } from './compose.js';
 import { KEY, legacyBackup, removeLegacyBackup, freshState, loadState, saveState, validate, mergeBackup, safeWebUrl } from './storage.js';
 import { $, esc, options, field, dialog, notify, copy, download } from './ui.js';
 import { initPwa, applyUpdate, checkUpdate, installApp } from './pwa.js';
@@ -25,7 +26,6 @@ const active = () => findCategory(state.settings.category);
 const selectedFor = category => category?.records.filter(item => selected.has(category.id + ':' + item.rid)) ?? [];
 const outputRecords = () => active()?.records ?? [];
 const asText = records => records.map(record => directLink(record.rid)).join('\n');
-const draft = () => active() ? groupedComments([active()]) : '';
 const fileDate = () => new Date().toISOString().slice(0, 10);
 
 function commit(change, replace = false) {
@@ -82,17 +82,13 @@ function renderReport() {
 const previews = new Map();
 const pendingImports = new Map();
 let displayedPost;
-function rememberPreview() {
-  const text=$('preview').value;
-  const id=active()?.id;
-  previews.set(id,{text,source:previews.get(id)?.source ?? previewSource()});
-  $('copy-draft').disabled=!text;
+function generateDraft() {
+  const {id,url,records}=active();
+  const links=records.map(r=>({url:directLink(r.rid)}));
+  const edits=previews.get(id) ?? new Map();
+  previews.set(id,edits);
+  openGroups([{post:originalPost(url),links}],edits);
 }
-function previewSource() {
-  return JSON.stringify([active()?.url,outputRecords().map(r=>r.rid)]);
-}
-$('preview').oninput=rememberPreview;
-
 function chooseExport() {
   const categories=state.categories;
   if (!categories.some(c=>c.records.length)) return notify('暂无可导出的评论链接。');
@@ -133,12 +129,7 @@ function renderWork() {
   ], current?.id ?? '');
   $('current-count').textContent = (current?.records.length ?? 0) + ' 条链接';
   const records = outputRecords();
-  const saved=previews.get(current?.id);
-  if (saved && saved.source!==previewSource()) previews.delete(current?.id);
-  const text=previews.get(current?.id)?.text ?? (records.length ? draft() : '');
-  $('preview').value=text;
-  $('preview').placeholder=records.length?'可直接输入文案或重新生成':'导入链接后，文案会显示在这里。';
-  $('copy-draft').disabled = !text;
+  $('copy-draft').disabled = !records.length;
   $('copy-preview-links').disabled = !records.length;
   renderReport();
 }
@@ -207,7 +198,7 @@ function render() {
   $('backup-date').textContent = '最近备份：' + (state.settings.lastBackup
     ? new Date(state.settings.lastBackup).toLocaleString('zh-CN') : '尚未备份');
   renderWork();
-  renderRecords();
+  // 评论明细暂时停用，导入、预览和备份仍使用完整记录。
 }
 
 function selectCategory(id) {
@@ -340,13 +331,8 @@ const actions = {
   'copy-all': () => copy(asText(active().records)),
   'copy-selected': () => copy(asText(selectedFor(active()))),
   'group-export': chooseExport,
-  'clear-preview': () => {
-    $('preview').value='';
-    rememberPreview();
-  },
-  regenerate: () => { previews.delete(active()?.id); renderWork(); },
   'copy-preview-links': () => copy(asText(outputRecords())),
-  'copy-draft': () => copy($('preview').value),
+  'copy-draft': generateDraft,
   note: rid => {
     const category = active();
     const record = category.records.find(item => item.rid === rid);

@@ -36,8 +36,8 @@ function groupName(n) {
   return '第'+digits+'组';
 }
 
-export function openGroups(tasks) {
-  dialog('生成通知',`<label>每组链接数量<select id="group-size">
+export function openGroups(tasks, edits=null) {
+  dialog(edits?'生成文案':'生成通知',`<label>每组链接数量<select id="group-size">
     <option value="5">5 条一组</option><option value="10">10 条一组</option></select></label>
     <label class="check"><input type="checkbox" id="group-space" checked>链接之间空一行</label>
     <div id="link-groups"></div>`,[]);
@@ -53,12 +53,33 @@ export function openGroups(tasks) {
         const links=urls.slice(i,i+limit);
         const title=urls.length>limit?groupName(i/limit+1):'';
         const block=document.createElement('section');
-        block.innerHTML=`<div class="heading">${title?'<h3>'+title+'</h3>':''}<small>${links.length||1} 条链接</small></div>
+        block.innerHTML=`<div class="heading"><small>${links.length||1} 条链接</small></div>
           <textarea aria-label="${title||'通知正文'}" rows="${Math.min(10,links.length*(space.checked?2:1)+(task.post?3:1))}" readonly></textarea>
           <div class="row"><button type="button" class="primary">复制${title}</button><small role="status"></small></div>`;
         const area=block.querySelector('textarea');
-        area.value=linkText(task.post,links,space.checked);
-        block.querySelector('button').onclick=async()=>{
+        const original=(title?title+'\n':'')+linkText(task.post,links,space.checked);
+        const copyButton=block.querySelector('button');
+        area.value=edits?.get(original) ?? original;
+        if(edits) {
+          area.readOnly=false;
+          const feedback=block.querySelector('[role=status]');
+          const update=()=>{
+            if(area.value===original) edits.delete(original);
+            else edits.set(original,area.value);
+            copyButton.disabled=!area.value.trim();
+            feedback.textContent='';
+          };
+          area.oninput=update;
+          update();
+          for(const [label,value] of [['清空',''],['重新生成',original]]) {
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent=label;
+            button.onclick=()=>{area.value=value;update();};
+            feedback.before(button);
+          }
+        }
+        copyButton.onclick=async()=>{
           for(const message of root.querySelectorAll('[role=status]')) message.textContent='';
           const feedback=block.querySelector('[role=status]');
           try {

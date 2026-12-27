@@ -43,6 +43,7 @@
           <div id="import-report" aria-live="polite"></div>
           <button class="link-button" id="undo" data-action="undo" type="button" hidden>撤销最近一次导入</button>
         </section>
+          <div class="row" id="output-actions"><button class="primary" data-action="copy-draft" id="copy-draft">生成文案</button><button data-action="copy-preview-links" id="copy-preview-links">复制链接</button><button data-action="group-export">分组导出</button></div>
         <section class="card comment-card" hidden>
           <h2 id="records-title">评论链接</h2>
           <div id="records-tools">
@@ -51,12 +52,6 @@
             <div class="row"><button data-action="copy-all" id="copy-all">复制全部</button><button data-action="copy-selected" id="copy-selected">复制选中</button><button class="danger" data-action="delete-selected" id="delete-selected">删除选中</button></div>
           </div>
           <div id="records" class="stack"></div>
-        </section>
-        <section class="card">
-          <div class="section-head"><span class="section-icon" aria-hidden="true">≡</span><div><h2>文案预览</h2><p>可临时编辑，重新生成会替换当前预览。</p></div></div>
-          <textarea id="preview" rows="7" aria-label="文案预览"></textarea>
-          <div class="row end"><button data-action="clear-preview">清空</button><button data-action="regenerate">重新生成</button></div>
-          <div class="row"><button class="primary" data-action="copy-draft" id="copy-draft">复制文案</button><button data-action="copy-preview-links" id="copy-preview-links">仅复制链接</button><button data-action="group-export">按原微博分组导出</button></div>
         </section>
       </div>
       <div class="privacy"><span aria-hidden="true">◇</span> 链接和文案保存在此浏览器。<a href="#settings">备份数据</a></div>
