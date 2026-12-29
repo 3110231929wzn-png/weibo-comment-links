@@ -39,3 +39,42 @@ export function scanLinks(text) {
   });
   return { found, invalid };
 }
+
+export function setupPaste(area) {
+  area.addEventListener('paste', event => {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    const text = event.clipboardData.getData('text/plain').replace(/[0-9#*]\uFE0F?\u20E3/gu,' ');
+    const links = (text.match(/https?:\/\/[^\s<>"'，。！？；：、（）【】《》「」“”‘’\p{Script=Han}\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u200B-\u200D]+/giu) || [])
+      .map(url => url.replace(/[),.;!?\]}]+$/g,'').replace(/&amp;/gi,'&'))
+      .filter(value => {
+        try { return !!new URL(value).hostname; } catch { return false; }
+      });
+    if (!links.length) return;
+    const before = area.value.slice(0,area.selectionStart).trimEnd();
+    const after = area.value.slice(area.selectionEnd).trimStart();
+    const prefix = (before ? before+'\n' : '') + links.join('\n')+'\n';
+    area.value = prefix + after;
+    area.setSelectionRange(prefix.length,prefix.length);
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
+
+export function uniqueLinks(links) {
+  const seen = new Set();
+  return links.filter(({url}) => {
+    const key = parseLink(url) ?? url.trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function linkRow(i) {
+  const row=document.createElement('div');
+  row.className='link-fields';
+  const n=i+1;
+  const number=n===10?'🔟':String(n).split('').map(d=>d+'️⃣').join('');
+  row.innerHTML=`<span aria-hidden="true">${number}</span><input inputmode="url" autocapitalize="off" spellcheck="false" aria-label="网址 ${n}"><button type="button" aria-label="删除链接 ${n}">❌</button>`;
+  return row;
+}

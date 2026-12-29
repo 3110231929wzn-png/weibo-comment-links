@@ -1,5 +1,5 @@
 const prefix = 'weibo-comment-links:' + self.registration.scope + ':';
-const cacheName = prefix + '2.1.1-layout7';
+const cacheName = prefix + '2.1.2';
 const shell = [
   './index.html', './style.css', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch.png',

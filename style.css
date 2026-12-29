@@ -173,7 +173,12 @@ dialog::backdrop{background:#17112799}
 .task-link a{flex:1;min-width:0}
 #task-editor label{margin-top:18px}
 #task-editor input,#task-editor textarea,#task-editor select{margin-top:6px;font-weight:400;min-width:0;max-width:100%}
-.link-fields{padding:12px;background:var(--soft);border-radius:12px;margin-top:10px}
+.link-fields{display:grid;grid-template-columns:auto minmax(0,1fr) 40px;align-items:center;gap:5px;margin:4px 0}
+#task-editor .link-fields input,.link-fields input{min-width:0;margin:0;padding:7px;font-size:16px;min-height:40px}
+.link-fields button{padding:0;min-height:40px;background:transparent;border:0}
+.link-actions{display:flex;gap:6px;margin:6px 0}
+.link-actions button{flex:auto;padding-inline:5px;font-size:14px}
+#work-links{min-width:0;grid-column:1/-1}
 #task-editor .row{margin-top:14px}
 .notice-actions{margin:12px 0 18px}
 .notice-actions button{padding-inline:10px;font-size:14px}

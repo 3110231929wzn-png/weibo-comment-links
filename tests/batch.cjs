@@ -50,7 +50,7 @@ module.exports=async (chromium,executablePath,base)=>{
     await p.fill('#modal-name','合并');
     await p.fill('#modal-body','今日通知\n\n{任务列表}\n\n谢谢');
     await btn('保存模板');
-    const urls='1️⃣ '+shared+'\n\n2️⃣ '+other;
+    const urls=shared+'\n\n'+other;
     const expected='今日通知\n\n【数据丙】\n\n【宣传乙】\n'+urls+
       '\n\n【数据甲】\n原博：'+tasks[0].post+'\n\n'+urls+'\n\n谢谢';
     assert.equal(await p.inputValue('#notice-text'),expected);
@@ -117,7 +117,6 @@ module.exports=async (chromium,executablePath,base)=>{
       await p.reload();
       await p.waitForSelector('[data-pick]');
     };
-    const emoji='1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 1️⃣1️⃣'.split(' ');
     for(const n of [1,4,5,6,7,10,11,12]){
       const links=Array.from({length:n},(_,i)=>({label:'说明',url:'https://example.org/'+(i+1)}));
       const data=[{...tasks[0],links}];
@@ -125,7 +124,7 @@ module.exports=async (chromium,executablePath,base)=>{
       await card(0).locator('h2 a').click();
       await btn('生成通知');
       assert.equal(await p.innerText('.notice-size [aria-pressed=true]'),'5条一组');
-      assert.ok(await p.isChecked('#group-space'));
+      assert.equal(await p.isChecked('#group-space'),await p.evaluate(()=>localStorage.getItem('weibo-comment-links:space:tasks')!=='false'));
       for(const size of [5,10]) for(const blank of [true,false]){
         await btn(size+'条一组');
         await p.locator('#group-space').setChecked(blank);
@@ -136,7 +135,7 @@ module.exports=async (chromium,executablePath,base)=>{
           const group=blocks.nth(i/size);
           const part=links.slice(i,i+size);
           const title=n>size?'第'+'一二三'[i/size]+'组':'';
-          const expected=(title?title+'\n':'')+data[0].title+'\n原博：'+data[0].post+'\n\n'+part.map((l,j)=>emoji[j]+' '+l.url).join(blank?'\n\n':'\n');
+          const expected=(title?title+'\n':'')+data[0].title+'\n原博：'+data[0].post+'\n\n'+part.map(l=>l.url).join(blank?'\n\n':'\n');
           assert.equal(await group.locator('button').innerText(),'复制'+title);
           assert.equal(await group.locator('small').first().innerText(),part.length+' 条链接');
           assert.equal(await group.locator('textarea').inputValue(),expected);
@@ -207,7 +206,7 @@ module.exports=async (chromium,executablePath,base)=>{
     assert.doesNotMatch(await p.innerText('#tasks article'),/开始时间|截止时间|12:01|12:10/);
     const [edited]=await raw();
     assert.deepEqual(edited.categories,['数据','宣传']);
-    for(const k of Object.keys(legacy)) if(k!=='updatedAt') assert.deepEqual(edited[k],legacy[k]);
+    for(const k of Object.keys(legacy)) if(k!=='updatedAt') assert.deepEqual(edited[k],k==='links'?[legacy.links[0],legacy.links[2]]:legacy[k]);
     await p.click('#tasks a[href="#tasks"]');
     for(const c of ['数据','宣传','反黑']){
       await btn(c);

@@ -63,7 +63,7 @@ module.exports = async (chromium,executablePath,base) => {
     await field('post').fill('https://example.org');
     await p.fill('#batch','A https://example.org/a\nB https://example.org/b');
     await button('识别并添加链接');
-    await p.locator('.link-fields').last().getByText('上移').click();
+    assert.equal(await p.locator('.link-fields').count(),2);
     await p.getByLabel('网址 1').fill('htt');
     await saved();
     await browser.close();
@@ -76,7 +76,7 @@ module.exports = async (chromium,executablePath,base) => {
     assert.deepEqual(await p.locator('[data-work][aria-pressed=true]').allInnerTexts(),['数据','宣传']);
     assert.ok(await field('resident').isChecked());
     assert.equal(await p.getByLabel('网址 1').inputValue(),'htt');
-    await p.getByLabel('网址 1').fill('https://example.org/b');
+    await p.getByLabel('网址 1').fill('https://example.org/a');
     await button('发布任务');
     await p.waitForSelector('#generate-notice');
     const [original]=await tasks();

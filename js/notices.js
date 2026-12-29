@@ -2,6 +2,12 @@ import { linkText } from './compose.js';
 import { $, esc, copy, dialog, field, options } from './ui.js';
 import { saveTasks } from './task-store.js';
 
+const spaceKey=tool=>'weibo-comment-links:space:'+(tool?'work':'tasks');
+function spacing(tool) {
+  try { return localStorage.getItem(spaceKey(tool))!=='false'; }
+  catch { return true; }
+}
+
 const starter = '{任务名称}\n原博：{原帖链接}\n\n{相关链接}';
 
 // Replace in one pass so braces in task titles and URLs remain literal.
@@ -11,7 +17,7 @@ export function renderNotice(body, {title,post,links}, blocks='', space=true) {
     '任务列表':blocks,
     '任务名称':title,
     '原帖链接':post,
-    '相关链接':linkText('',urls,space)
+    '相关链接':urls.join(space?'\n\n':'\n')
   };
   const source = (post ? body : body.replace(/原博：\{原帖链接\}\r?\n\r?\n/g,'')).split(/\r?\n/);
   const lines = source.map((line,index)=>{
@@ -41,7 +47,7 @@ export function openGroups(tasks, edits=null) {
     <option value="5">5 条一组</option><option value="10">10 条一组</option></select></label>
     <label class="check"><input type="checkbox" id="group-space" checked>链接之间空一行</label>
     <div id="link-groups"></div>`,[]);
-  displayGroups(tasks,edits,{limit:10,spaced:true});
+  displayGroups(tasks,edits,{limit:10,spaced:spacing(edits)});
 }
 
 function displayGroups(tasks,edits,settings,body) {
@@ -119,12 +125,14 @@ function displayGroups(tasks,edits,settings,body) {
       }
     }
   }
-  space.onchange=()=>{settings.spaced=space.checked;draw();};
+  space.onchange=()=>{settings.spaced=space.checked;
+    try { localStorage.setItem(spaceKey(edits),String(space.checked)); } catch {}
+    draw();};
   draw();
 }
 
 export function combined(body,tasks) {
-  const blocks=tasks.map(task=>renderNotice(blockFormat,task));
+  const blocks=tasks.map(task=>renderNotice(blockFormat,task,'',spacing(false)));
   const text=blocks.map(b=>b.text).join('\n\n');
   const context=tasks.length===1 ? tasks[0] : {title:'',post:'',links:[]};
   const result=renderNotice(body,context,text).text;
@@ -143,7 +151,7 @@ export function openNotices(snapshot, input) {
     snapshot.notices=library=next;
   }
 
-  const settings={limit:5,spaced:true};
+  const settings={limit:5,spaced:spacing(false)};
   function edit(item) {
     const id = item ? item.id : crypto.randomUUID();
     dialog(!item?'新建通知模板':'编辑通知模板',

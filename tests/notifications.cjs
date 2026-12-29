@@ -36,9 +36,9 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     const old=await data('tasks');
     await btn('生成通知');
     await fits();
-    const expected='活动\n原博：'+post+'\n\n1️⃣ '+a+'\n\n2️⃣ '+b;
+    const expected='活动\n原博：'+post+'\n\n'+a+'\n\n'+b;
     assert.equal(await p.inputValue('#link-groups textarea'),expected);
-    assert.match(await p.innerText('#notice-info'),/2 条/);
+    assert.equal(old.tasks[0].links.length,2);
     await modal('新建模板');
     await p.fill('#modal-name','普通');
     await modal('保存模板');

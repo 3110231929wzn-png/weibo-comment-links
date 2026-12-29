@@ -1,5 +1,5 @@
 import { showTasks, leaveEditor } from './tasks.js';
-import { scanLinks, directLink } from './links.js';
+import { setupPaste, linkRow, parseLink, scanLinks, directLink } from './links.js';
 import { newCategory, planImport, localMinute, displayTime, statusOf,
   categoryDate, listCategories, workCategories, switchCategory } from './categories.js';
 import { openGroups } from './notices.js';
@@ -28,23 +28,23 @@ const outputRecords = () => active()?.records ?? [];
 const asText = records => records.map(record => directLink(record.rid)).join('\n');
 const fileDate = () => new Date().toISOString().slice(0, 10);
 
-function commit(change, replace = false) {
+function commit(change, replace = false, redraw = true) {
   if (storageError && !replace) throw new Error(storageError);
   const next = structuredClone(state);
   change(next);
   raw = saveState(next, raw);
   state = next;
   storageError = null;
-  render();
+  if (redraw) render();
 }
 
-function editCategory(id, change) {
+function editCategory(id, change, redraw = true) {
   commit(data => {
     const category = data.categories.find(item => item.id === id);
     if (!category) throw new Error('贴文已不存在。');
     change(category, data);
     category.updatedAt = new Date().toISOString();
-  });
+  }, false, redraw);
 }
 
 const actionButton = (name, label, id = '', extra = '') =>
@@ -112,9 +112,60 @@ function chooseExport() {
   $('groups-none').onclick=()=>toggle(false);
 }
 
+setupPaste($('import-text'));
+function renderLinks(category) {
+  const root=$('work-links');
+  root.hidden=!category?.records.length;
+  root.replaceChildren(...(category?.records ?? []).map((record,i)=>{
+    const row=linkRow(i), input=row.querySelector('input');
+    input.value=record.source;
+    let saved=record;
+    input.oninput=event=>{
+      const value=input.value.trim(), rid=parseLink(value);
+      if (!rid || value===saved.source) return;
+      const duplicate=active().records.some((r,j)=>j!==i && r.rid===rid);
+      if (duplicate && event.inputType==='insertText' && event.data?.length===1) return;
+      save();
+    };
+    input.onchange=save;
+    function save() {
+      if (!input.isConnected) return;
+      const source=input.value.trim(), rid=parseLink(source);
+      if (!rid) {
+        input.value=saved.source;
+        return notify('请输入有效的举报页或评论直达链接，已保留原链接。');
+      }
+      try {
+        if (source===saved.source) return;
+        const redraw=active().records.some((r,j)=>j!==i && r.rid===rid);
+        editCategory(category.id,(item,data)=>{
+          const duplicate=item.records.findIndex(r=>r.rid===rid);
+          const keep=duplicate<0 || duplicate>=i;
+          if (keep) Object.assign(item.records[i],{source,rid});
+          if (duplicate>=0 && duplicate!==i) item.records.splice(Math.max(i,duplicate),1);
+          if (data.undo?.category===item.id) {
+            const batch=new Set(data.undo.rids);
+            if (duplicate>i) batch.delete(rid);
+            if (batch.delete(saved.rid) && keep) batch.add(rid);
+            data.undo.rids=[...batch];
+            if (!batch.size) data.undo=null;
+          }
+        },redraw);
+        if (!redraw) saved=active().records[i];
+      } catch(error) { notify(error.message); }
+    }
+    row.querySelector('button').onclick=()=>{
+      try { removeRecords(category.id,new Set([saved.rid])); }
+      catch(error) { notify(error.message); }
+    };
+    return row;
+  }));
+}
+
 function renderWork() {
   const current = active();
   renderPostActions(current);
+  renderLinks(current);
   $('import-form').closest('section').hidden = !!current?.archived;
   if (current?.id !== displayedPost) {
     selected.clear();

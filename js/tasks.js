@@ -1,6 +1,7 @@
+import { setupPaste, uniqueLinks, linkRow } from './links.js';
 import { setupSelection, taskOrder } from './task-selection.js';
 import { openNotices } from './notices.js';
-import { $, esc, copy, notify, download, options } from './ui.js';
+import { $, esc, notify, download, options } from './ui.js';
 import { draftFields, taskCategories, taskKey, readTasks, saveTasks, serialize, parseTaskBackup, statuses, extractLinks } from './task-store.js';
 
 const root = $('tasks');
@@ -170,13 +171,10 @@ function detail(snapshot,t) {
     <button class="primary" id="generate-notice">生成通知</button></div>
     <p>发布时间　${date(t.publishedAt)}</p>
     ${t.post?`<a class="button quiet" href="${esc(t.post)}" target="_blank" rel="noreferrer">打开原帖 ↗</a>`:''}
-    ${t.links.length?`<div class="heading"><h2>相关链接 · ${t.links.length}</h2></div>
-    ${t.links.map((l,i)=>`<div class="task-link"><a href="${esc(l.url)}" rel="noreferrer" target="_blank">${esc(l.label||'链接 '+(i+1))} ↗<br>${esc(l.url)}</a><button data-copy="${i}">复制</button></div>`).join('')}`:''}
     ${t.note?`<h3>管理员备注</h3><pre>${esc(t.note)}</pre>`:''}
     <p>最后修改　${date(t.updatedAt)}</p>
 </article>`;
   $('generate-notice').onclick = () => openNotices(snapshot,t);
-  root.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(t.links[b.dataset.copy].url));
   function change(remove) {
     try {
       const rows = remove ? snapshot.tasks.filter(item=>item.id!==t.id && item.sourceId!==t.id)
@@ -216,10 +214,10 @@ function editor(snapshot, original) {
     <label class="check resident-switch">常驻任务<input type="checkbox" role="switch" name="resident" ${t.resident?'checked':''}></label>
     <label>原帖链接<input type="url" name="post" placeholder="https://"></label>
     <label>相关链接<textarea id="batch" rows="3" placeholder="粘贴多行说明和网址，自动识别"></textarea></label>
-    <button type="button" id="add-links">识别并添加链接</button>
-    <div id="link-editor"></div>
-    <div class="row end">${source?'':'<button formnovalidate value="draft">保存草稿</button>'}
-    <button class="primary">${source?'保存修改':'发布任务'}</button></div></form>`;
+    <div class="link-actions"><button type="button" id="add-links">识别并添加链接</button>
+    ${source?'<button class="primary">保存修改</button>':''}</div>
+    <small id="link-count"></small><div id="link-editor"></div>
+    ${source?'':'<div class="row end"><button formnovalidate value="draft">保存草稿</button><button class="primary">发布任务</button></div>'}</form>`;
   const form=$('task-editor');
   for (const key of ['title','post']) form.elements.namedItem(key).value=t[key]??'';
   $('batch').value=saved?.pending?.batch || '';
@@ -227,7 +225,7 @@ function editor(snapshot, original) {
     button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
     schedule();
   };
-  const links=structuredClone(t.links);
+  let links=structuredClone(t.links);
   const hint=$('autosave');
   let timer, dirty=false;
   function values() {
@@ -273,37 +271,35 @@ function editor(snapshot, original) {
   form.oninput=schedule;
   form.onchange=schedule;
   function draw() {
-    $('link-editor').innerHTML=links.map((l,i)=>`<div class="link-fields">
-      <input aria-label="链接名称 ${i+1}" placeholder="名称或备注" value="${esc(l.label)}">
-      <input aria-label="网址 ${i+1}" value="${esc(l.url)}">
-      <div class="row"><button type="button" ${i?'':'disabled'}>上移</button>
-      <button type="button" ${i===links.length-1?'disabled':''}>下移</button><button type="button">移除</button></div></div>`).join('');
-    root.querySelectorAll('.link-fields').forEach((row,i)=>{
-      const [name,url]=row.querySelectorAll('input');
-      name.oninput=()=>links[i].label=name.value;
-      url.oninput=()=>links[i].url=url.value;
-      row.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>{
-        const [item]=links.splice(i,1);
-        if(j<2) links.splice(i+(j?1:-1),0,item);
+    $('link-count').textContent=links.length+' 条链接';
+    $('link-editor').replaceChildren(...links.map((link,i)=>{
+      const row=linkRow(i), input=row.querySelector('input');
+      input.value=link.url;
+      input.oninput=()=>link.url=input.value;
+      row.querySelector('button').onclick=()=>{
+        links.splice(i,1);
         draw();
         schedule();
-      });
-    });
+      };
+      return row;
+    }));
   }
   draw();
   function add() {
     const items=extractLinks($('batch').value);
-    if (!items.length) {notify('未识别到 http 或 https 链接');return false;}
-    links.push(...items);
-    $('batch').value='';
+    links=uniqueLinks(links.concat(items));
+    if (items.length) $('batch').value='';
     draw();
     schedule();
-    return true;
+    if (!items.length) notify('未识别到 http 或 https 链接');
+    return items.length>0;
   }
   $('add-links').onclick=add;
-  $('batch').oninput=e=>{if(e.inputType==='insertFromPaste' && extractLinks(e.target.value).length) add();};
+  setupPaste($('batch'));
   form.onsubmit=e=>{
     e.preventDefault();
+    links=uniqueLinks(links);
+    draw();
     if (e.submitter?.value==='draft') {
       if (extractLinks($('batch').value).length) add();
       dirty=true;
