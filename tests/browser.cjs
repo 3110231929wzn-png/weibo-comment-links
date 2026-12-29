@@ -19,8 +19,8 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.2'", "prefix + 'test-update'");
-      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.2', '更新测试版本');
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.3'", "prefix + 'test-update'");
+      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.3', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
       res.end(content);
@@ -61,7 +61,7 @@ async function main() {
     };
     const category = async (name) => {
       await by('新建贴文').click();
-      assert.match(await page.locator('#modal-publishedAt').inputValue(), /^\d{4}-\d\d-\d\dT\d\d:\d\d$/);
+      assert.equal(await page.locator('#modal-publishedAt,#modal-note').count(),0);
       await page.locator('#modal-name').fill(name);
       await formButton('保存贴文').click();
     };
@@ -110,11 +110,9 @@ async function main() {
     await picker.selectOption(idB);
     assert.equal(await page.inputValue('#import-text'),'');
     await more(categoryB,'编辑');
-    await page.locator('#modal-publishedAt').fill('2005-04-03T12:36');
-    await page.locator('#modal-note').fill('测试备注');
     await page.locator('#modal-url').fill('https://weibo.com/example');
     await formButton('保存贴文').click();
-    assert.match(await first.textContent(), /分类甲/);
+    assert.match(await first.textContent(), /分类乙/);
     assert.equal(await categoryB.getByText('打开原微博').getAttribute('href'), 'https://weibo.com/example');
     await more(categoryB, '复制原微博链接');
     await page.getByRole('status').getByText(/已复制/).waitFor();
@@ -122,11 +120,10 @@ async function main() {
     await more(categoryB, '置顶');
     assert.match(await first.textContent(), /分类乙/);
     await more(categoryB, '取消置顶');
-    assert.match(await first.textContent(), /分类甲/);
+    assert.match(await first.textContent(), /分类乙/);
     await more(categoryB, '编辑');
-    await page.locator('#modal-publishedAt').clear();
     await formButton('保存贴文').click();
-    assert.match(await categoryB.textContent(), /创建 \d{4}/);
+    assert.match(await categoryB.textContent(), /创建时间 \d{4}/);
     await more(categoryB, '标记结束');
     assert.match(await picker.locator('option:checked').textContent(), /已结束/);
     await more(categoryB,'归档');

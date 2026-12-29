@@ -25,16 +25,24 @@ export function parseLink(value) {
   return null;
 }
 
+// A new scheme starts a URL even without whitespace. Keep literal URL query values.
+export const urlPattern = /https?:\/\/(?:(?!(?<![=])https?:\/\/)[^\s<>"'，。！？；：、（）【】《》「」“”‘’\p{Script=Han}\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u200B-\u200D])+/giu;
+
+export function extractUrls(text) {
+  const clean=text.replace(/[0-9#*]\uFE0F?\u20E3/gu,' ');
+  return (clean.match(urlPattern) || []).map(url =>
+    url.replace(/[),.;!\]}]+$/g,'').replace(/&amp;/gi,'&'));
+}
+
 export function scanLinks(text) {
   const found = [], invalid = [];
   text.split(/\r\n?|\n/).forEach((line, index) => {
-    const candidates = line.match(/https?:\/\/[^\s<>"'，。！？；、（）【】《》「」“”‘’\p{Script=Han}]+/giu) ?? [];
+    const candidates = extractUrls(line);
     if (!candidates.length && line.trim()) invalid.push({ line: index + 1, value: line.trim() });
-    for (const candidate of candidates) {
-      const source = candidate.replace(/[),.;!?\]}]+$/g, '').replace(/&amp;/gi, '&');
+    for (const source of candidates) {
       const rid = parseLink(source);
       if (rid) found.push({ rid, source, note: '' });
-      else invalid.push({ line: index + 1, value: candidate });
+      else invalid.push({ line: index + 1, value: source });
     }
   });
   return { found, invalid };
@@ -44,12 +52,10 @@ export function setupPaste(area) {
   area.addEventListener('paste', event => {
     if (!event.clipboardData) return;
     event.preventDefault();
-    const text = event.clipboardData.getData('text/plain').replace(/[0-9#*]\uFE0F?\u20E3/gu,' ');
-    const links = (text.match(/https?:\/\/[^\s<>"'，。！？；：、（）【】《》「」“”‘’\p{Script=Han}\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u200B-\u200D]+/giu) || [])
-      .map(url => url.replace(/[),.;!?\]}]+$/g,'').replace(/&amp;/gi,'&'))
-      .filter(value => {
-        try { return !!new URL(value).hostname; } catch { return false; }
-      });
+    const urls=extractUrls(event.clipboardData.getData('text/plain')).filter(value => {
+      try { return !!new URL(value).hostname; } catch { return false; }
+    });
+    const links=uniqueLinks(urls.map(url=>({url}))).map(link=>link.url);
     if (!links.length) return;
     const before = area.value.slice(0,area.selectionStart).trimEnd();
     const after = area.value.slice(area.selectionEnd).trimStart();

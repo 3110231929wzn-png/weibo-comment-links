@@ -7,7 +7,7 @@ export function newCategory(name, url = '', note = '') {
   const now = new Date();
   return {
     id: uid(), name, url, note, records: [], archived: false, ended: false, pinned: false,
-    publishedAt: localMinute(now), createdAt: now.toISOString(), updatedAt: now.toISOString(), templateId: null
+    publishedAt: '', createdAt: now.toISOString(), updatedAt: now.toISOString(), templateId: null
   };
 }
 

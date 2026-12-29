@@ -1,7 +1,7 @@
 import { showTasks, leaveEditor } from './tasks.js';
 import { setupPaste, linkRow, parseLink, scanLinks, directLink } from './links.js';
-import { newCategory, planImport, localMinute, displayTime, statusOf,
-  categoryDate, listCategories, workCategories, switchCategory } from './categories.js';
+import { newCategory, planImport, displayTime, statusOf,
+  listCategories, workCategories, switchCategory } from './categories.js';
 import { openGroups } from './notices.js';
 import { groupedComments, originalPost } from './compose.js';
 import { KEY, legacyBackup, removeLegacyBackup, freshState, loadState, saveState, validate, mergeBackup, safeWebUrl } from './storage.js';
@@ -189,15 +189,11 @@ function renderPostActions(item) {
   const node = $('post-actions');
   if (!item) { node.replaceChildren(); return; }
   const link = safeWebUrl(item.url);
-  const date = categoryDate(item);
-  const when = date ? (item.publishedAt ? '发布 ' : '创建 ') + date : '时间未知';
   node.innerHTML = actionButton('category-edit', '编辑', item.id) +
     actionButton('category-delete', '删除', item.id, 'class="danger"') +
     '<details><summary>更多</summary><div class="post-info">' +
     '<span class="pill">' + statusOf(item) + '</span>' +
-    '<div class="category-meta">' + (item.pinned ? '<span class="pin">置顶</span>' : '') +
-    '<span>' + esc(when) + '</span></div>' +
-    (item.note ? '<p>' + esc(item.note) + '</p>' : '') +
+    (item.pinned ? '<span class="pin">置顶</span>' : '') +
     '<div class="row">' +
     (link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">打开原微博</a>' : '') +
     '</div>' +
@@ -260,21 +256,14 @@ function categoryForm(id) {
   const category = findCategory(id);
   dialog(category ? '编辑贴文' : '新建贴文',
     field('name', '贴文名称', category?.name, { required: true }) +
-    field('url', '原微博链接（选填）', category?.url, { type: 'url' }) +
-    field('publishedAt', '原微博发布时间（选填）', category?.publishedAt ?? localMinute(), {
-      type: 'datetime-local', hint: '留空时按贴文创建时间排序。'
-    }) +
-    field('note', '贴文备注', category?.note, { multiline: true }),
+    field('url', '原微博链接（选填）', category?.url, { type: 'url' }),
     [{ label: '保存贴文', run(values) {
-      const name = values.name.trim(), url = values.url.trim(), note = values.note;
+      const name = values.name.trim(), url = values.url.trim();
       if (!name) throw new Error('请输入贴文名称。');
       if (url && !safeWebUrl(url)) throw new Error('请输入 HTTP 或 HTTPS 原微博链接。');
-      const publishedAt = values.publishedAt;
-      if (publishedAt && !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(publishedAt)) throw new Error('请填写年月日、小时和分钟。');
-      if (category) editCategory(id, item => Object.assign(item, { name, url, note, publishedAt }));
+      if (category) editCategory(id, item => Object.assign(item, { name, url }));
       else {
-        const item = newCategory(name, url, note);
-        item.publishedAt = publishedAt;
+        const item = newCategory(name, url);
         commit(data => {
           data.categories.push(item);
           switchCategory(data, item.id);

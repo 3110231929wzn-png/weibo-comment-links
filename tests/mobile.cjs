@@ -15,6 +15,11 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     const a=source('001'),b=direct('002'),c=source('003'),d=direct('004');
     const mixed='1️⃣ 说明：'+b+'2️⃣🔥，\n\n② '+c+'。 '+direct('001');
     const enter=async id=>{
+      for(const separator of ['', ' ', '\n', '说明：']){
+        await paste(id,[a,b,c,a].join(separator));
+        assert.equal(await p.inputValue(id),[a,b,c,''].join('\n'));
+        await p.fill(id,'');
+      }
       await paste(id,a);
       assert.equal(await p.inputValue(id),a+'\n');
       await paste(id,mixed);
@@ -25,7 +30,25 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     await click('新建贴文');
     await p.fill('#modal-name','测试');
     await click('保存贴文');
+    const key='weibo-comment-links:data';
+    await p.evaluate(key=>{
+      const data=JSON.parse(localStorage.getItem(key));
+      Object.assign(data.categories[0],{publishedAt:'2022-01-01T10:01',note:'旧贴文备注'});
+      localStorage.setItem(key,JSON.stringify(data));
+    },key);
+    await p.reload();
+    await p.click('#post-actions [data-action=category-edit]');
+    assert.equal(await p.locator('#modal-publishedAt,#modal-note').count(),0);
+    await p.fill('#modal-name','修改贴文');
+    await click('保存贴文');
+    const old=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).categories[0],key);
+    assert.equal(old.name,'修改贴文');
+    assert.equal(old.note,'旧贴文备注');
+    assert.equal(old.publishedAt,'2022-01-01T10:01');
+    assert.doesNotMatch(await p.textContent('#post-actions'),/旧贴文备注|2022-01-01/);
     await enter('#import-text');
+    await p.fill('#import-text','');
+    await paste('#import-text',a+b+c);
     const rows=p.locator('#work-links input');
     assert.equal(await rows.count(),0);
     await click('导入链接');
@@ -51,6 +74,8 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     await p.goto(base+'#tasks/new');
     await p.fill('[name=title]','测试任务');
     await enter('#batch');
+    await p.fill('#batch','');
+    await paste('#batch',a+b+c);
     const links=p.locator('#link-editor input');
     assert.equal(await links.count(),0);
     await click('识别并添加链接');

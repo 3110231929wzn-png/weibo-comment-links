@@ -156,3 +156,14 @@ test('pinned and fallback dates, status filtering, and independent template choi
   assert.equal(state.settings.template, state.templates[0].id);
   assert.deepEqual(validate(state), state);
 });
+import { extractLinks } from '../js/task-store.js';
+test('three consecutive Weibo links retain their parameters in both parsers',()=>{
+  const urls=[original('00001')+'&next=https%3A%2F%2Fexample.org%2F%3Fa%3Db&x=1+2',directLink(large),original('003')+'&from=test#top'];
+  for(const gap of ['', ' ', '\n', '，说明：']) {
+    const text=urls.join(gap);
+    assert.deepEqual(scanLinks(text).found.map(r=>r.source),urls);
+    assert.deepEqual(extractLinks(text).map(r=>r.url),urls);
+  }
+  const plain=['https://weibo.com/123/a?x=1&y=2','https://weibo.com/123/b','https://weibo.com/123/c'];
+  assert.deepEqual(extractLinks(plain.join('')).map(r=>r.url),plain);
+});

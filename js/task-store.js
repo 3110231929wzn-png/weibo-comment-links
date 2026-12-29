@@ -1,3 +1,4 @@
+import { extractUrls, urlPattern } from './links.js';
 import { safeWebUrl } from './storage.js';
 
 export const taskCategories = ['数据','反黑','宣传'];
@@ -94,8 +95,7 @@ export function saveTasks(snapshot, tasks, notices=snapshot.notices) {
 
 export function extractLinks(text) {
   return text.split(/\r?\n/).flatMap(line => {
-    const pattern = /https?:\/\/[^\s<>"“”【】《》，。；！？、（）]+/gi;
-    const label = line.replace(pattern, '').replace(/[\s:：，、。]+$/u,'').trim();
-    return (line.match(pattern) || []).map(url => ({url:url.replace(/[.,;!]+$/,''), label}));
+    const label = line.replace(urlPattern, '').replace(/[\s:：，、。]+$/u,'').trim();
+    return extractUrls(line).map(url => ({url,label}));
   });
 }
