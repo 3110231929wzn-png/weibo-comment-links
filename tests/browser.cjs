@@ -19,8 +19,8 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.6'", "prefix + 'test-update'");
-      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.6', '更新测试版本');
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.7'", "prefix + 'test-update'");
+      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.7', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
       res.end(content);
@@ -62,7 +62,7 @@ async function main() {
     const category = async (name) => {
       await by('新建贴文').click();
       await page.locator('#post-name').fill(name);
-      await by('创建贴文').click();
+      assert.ok(await page.locator('#post-submit').isHidden());
     };
     const paste = async content => {
       await page.locator('#import-text').fill(content);
@@ -80,7 +80,7 @@ async function main() {
     assert.match(report, /识别 3.*新增 1.*重复 2.*无效 1/s);
     assert.match(report, /第 4 行/);
     await paste(source(rid3));
-    await by('撤销最近一次导入').click();
+    await by('撤销').click();
     await formButton('确认撤销').click();
     assert.match(await page.locator('#current-count').textContent(), /2 条/);
     console.log('PASS empty start; single and mixed batch; within/across batch dedup; invalid details; undo; long RID');

@@ -105,7 +105,16 @@ summary{cursor:pointer;padding-block:7px}
 #records-tools{margin-top:14px}
 .select-tools{margin-top:5px}
 .empty-message,.tip,#import-report:not(:empty){padding:12px;border-radius:10px;background:var(--soft);overflow-wrap:anywhere}
-#import-report:not(:empty){margin-top:13px}
+#import-report:not(:empty){margin-top:6px;padding:5px 8px;border-radius:7px;font-size:13px;line-height:1.45}
+#import-report p{margin:0}
+.import-actions{margin-left:auto;gap:6px}
+#import-form .spread{gap:4px}
+@media(max-width:450px){
+  #import-form .spread small{flex:1 1 100%}
+  #import-form .import-actions{width:100%}
+  #import-form .import-actions .primary{flex:1}
+  #undo{min-width:74px}
+}
 #import-report p,.empty-message{margin-bottom:0}
 #import-report ul{padding-left:20px}
 .rule{border-top:1px solid var(--line);margin:16px 0}

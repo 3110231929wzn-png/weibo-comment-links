@@ -69,10 +69,9 @@ function renderReport() {
   const node = $('import-report');
   $('undo').hidden = !state.undo || state.undo.category !== active()?.id;
   if (!report || report.id !== active()?.id) { node.replaceChildren(); return; }
-  const { id, scan, added, duplicates } = report;
+  const { scan, added, duplicates } = report;
   node.innerHTML = '<p>本次识别 <strong>' + scan.found.length + '</strong> · 新增 <strong>' + added +
-    '</strong> · 重复 ' + duplicates + ' · 无效 ' + scan.invalid.length +
-    '<br>当前贴文累计 <strong>' + (findCategory(id)?.records.length ?? 0) + '</strong> 条有效链接</p>' +
+    '</strong> · 重复 ' + duplicates + ' · 无效 ' + scan.invalid.length + '</p>' +
     (scan.invalid.length ? '<details open><summary>查看无效内容</summary><ul>' +
       scan.invalid.map(item => '<li>第 ' + item.line + ' 行：' + esc(item.value) + '</li>').join('') +
       '</ul></details>' : '');
@@ -509,9 +508,8 @@ document.addEventListener('click', event => {
 function updatePostSubmit() {
   const current = active();
   const button = $('post-submit');
-  button.textContent = current ? '保存修改' : '创建贴文';
-  button.hidden = $('post-name').value === (current?.name ?? '') &&
-    $('post-url').value === (current?.url ?? '');
+  button.hidden = !current || ($('post-name').value === current.name &&
+    $('post-url').value === current.url);
 }
 
 $('post-form').addEventListener('input', updatePostSubmit);

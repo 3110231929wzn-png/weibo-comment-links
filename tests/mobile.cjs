@@ -34,7 +34,13 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     const view = await firstScreen();
     assert.ok(view.top >= 0 && view.bottom > view.top && view.bottom <= view.navTop, JSON.stringify(view));
     await p.fill('#post-name','测试');
-    await click('创建贴文');
+    assert.ok(await p.isHidden('#post-submit'));
+    await p.fill('#import-text',a);
+    await click('导入链接');
+    assert.equal(await p.locator('.import-actions .primary + #undo').count(),1);
+    assert.ok(await p.locator('#import-report').evaluate(el=>el.offsetHeight < 40));
+    await click('撤销');
+    await click('确认撤销');
     const key='weibo-comment-links:data';
     await p.evaluate(key=>{
       const data=JSON.parse(localStorage.getItem(key));
@@ -43,8 +49,8 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     },key);
     await p.reload();
     assert.ok((await firstScreen()).bottom <= view.navTop);
-    assert.equal(await p.locator('.post-picker [data-action=group-export]').count(),1);
-    assert.equal(await p.locator('#current-count + [data-action=category-new]').count(),1);
+    assert.equal(await p.locator('.post-picker [data-action=category-new]').count(),1);
+    assert.equal(await p.locator('#copy-preview-links + [data-action=group-export]').count(),1);
     assert.equal(await p.locator('#modal-publishedAt,#modal-note').count(),0);
     await p.fill('#post-name','修改贴文');
     await click('保存修改');

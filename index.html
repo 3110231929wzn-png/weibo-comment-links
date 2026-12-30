@@ -28,29 +28,28 @@
         <label for="current-category">当前贴文</label>
         <div class="post-picker">
           <select id="current-category"></select>
-          <button type="button" class="primary" data-action="group-export">分组导出</button>
+          <button type="button" class="primary" data-action="category-new">新建贴文</button>
         </div>
-        <div class="row"><span id="current-count" class="pill">0 条链接</span><button type="button" data-action="category-new">新建贴文</button><div id="post-actions"></div></div>
+        <div class="row"><span id="current-count" class="pill">0 条链接</span><div id="post-actions"></div></div>
       </div>
       <div class="workspace">
         <section class="card import-card">
           <form id="post-form" class="post-fields">
             <label>贴文名称<input id="post-name" required></label>
             <label>原微博链接（选填）<input id="post-url" type="url" placeholder="https://"></label>
-            <button id="post-submit" type="submit" hidden></button>
+            <button id="post-submit" type="submit" hidden>保存修改</button>
           </form>
           <div id="import-section">
             <div class="section-head"><div><h2>批量导入</h2><p>支持举报页链接、评论直达链接和包含链接的文本。</p></div></div>
             <form id="import-form">
               <label for="import-text">待导入内容</label>
               <textarea id="import-text" rows="2" placeholder="在这里粘贴链接或文本…" required></textarea>
-              <div class="row spread"><small>按粘贴顺序保存，自动识别重复 RID。</small><button class="primary" type="submit">导入链接</button></div>
+              <div class="row spread"><small>按粘贴顺序保存，自动识别重复 RID。</small><div class="row import-actions"><button class="primary" type="submit">导入链接</button><button class="quiet" id="undo" data-action="undo" type="button" title="撤销最近一次导入" hidden>撤销</button></div></div>
             </form>
             <div id="import-report" aria-live="polite"></div>
-            <button class="link-button" id="undo" data-action="undo" type="button" hidden>撤销最近一次导入</button>
           </div>
         </section>
-          <div class="row" id="output-actions"><button class="primary" data-action="copy-draft" id="copy-draft">生成文案</button><button data-action="copy-preview-links" id="copy-preview-links">复制链接</button></div>
+          <div class="row" id="output-actions"><button class="primary" data-action="copy-draft" id="copy-draft">生成文案</button><button data-action="copy-preview-links" id="copy-preview-links">复制链接</button><button data-action="group-export">分组导出</button></div>
         <div id="work-links" hidden></div>
         <section class="card comment-card" hidden>
           <h2 id="records-title">评论链接</h2>
@@ -90,7 +89,7 @@
           <p>Android：用 Chrome 打开，从菜单选择「安装应用」或「添加到主屏幕」。</p>
           <p>首次联网打开并完成缓存后，可以离线整理和导出。打开微博评论需联网。</p>
           <div class="row"><button id="install" data-action="install" hidden>安装应用</button><button data-action="check-update">检查更新</button></div>
-          <small>版本 2.1.6</small>
+          <small>版本 2.1.7</small>
         </section>
       </div>
     </section>
