@@ -28,6 +28,7 @@
         <label for="current-category">当前贴文</label>
         <div class="post-picker">
           <select id="current-category"></select>
+          <button type="button" class="primary" data-action="category-new">新建贴文</button>
         </div>
         <div class="row"><span id="current-count" class="pill">0 条链接</span><div id="post-actions"></div></div>
       </div>
@@ -36,7 +37,7 @@
           <form id="post-form" class="post-fields">
             <label>贴文名称<input id="post-name" required></label>
             <label>原微博链接（选填）<input id="post-url" type="url" placeholder="https://"></label>
-            <button type="submit">保存贴文</button>
+            <button id="post-submit" type="submit" hidden></button>
           </form>
           <div id="import-section">
             <div class="section-head"><div><h2>批量导入</h2><p>支持举报页链接、评论直达链接和包含链接的文本。</p></div></div>
@@ -89,7 +90,7 @@
           <p>Android：用 Chrome 打开，从菜单选择「安装应用」或「添加到主屏幕」。</p>
           <p>首次联网打开并完成缓存后，可以离线整理和导出。打开微博评论需联网。</p>
           <div class="row"><button id="install" data-action="install" hidden>安装应用</button><button data-action="check-update">检查更新</button></div>
-          <small>版本 2.1.4</small>
+          <small>版本 2.1.5</small>
         </section>
       </div>
     </section>

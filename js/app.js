@@ -117,12 +117,12 @@ function showExportGroups(categories) {
     section.innerHTML = `<h2>${esc(category.name)}</h2>
       <textarea aria-label="通知正文" rows="5" readonly></textarea>
       <div class="row"><button type="button" class="primary">复制本组</button>
-      <button type="button">导出 TXT</button><small role="status"></small></div>`;
+      <small role="status"></small></div>`;
     const text = [category.name, linkText(originalPost(category.url),
       category.records.map(record => directLink(record.rid)))].join('\n');
     const area = section.querySelector('textarea');
     area.value = text;
-    const [copyButton, exportButton] = section.querySelectorAll('button');
+    const copyButton = section.querySelector('button');
     const status = section.querySelector('[role=status]');
     copyButton.onclick = async () => {
       try {
@@ -133,10 +133,6 @@ function showExportGroups(categories) {
         area.select();
         status.textContent = '已选中本组通知，请手动复制';
       }
-    };
-    exportButton.onclick = () => {
-      const name = category.name.replace(/[^\p{L}\p{N} _-]/gu, '_').slice(0, 80);
-      download('微博通知-' + name + '-' + fileDate() + '.txt', text, 'text/plain;charset=utf-8');
     };
     root.append(section);
   }
@@ -204,6 +200,7 @@ function renderWork() {
     $('post-name').value = current?.name ?? '';
     $('post-url').value = current?.url ?? '';
   }
+  updatePostSubmit();
   if (current?.id !== displayedPost) {
     selected.clear();
     $('record-search').value = '';
@@ -212,7 +209,7 @@ function renderWork() {
     $('import-text').value = pendingImports.get(displayedPost) ?? '';
   }
   $('current-category').innerHTML = options([
-    ['', '新建贴文'], ...listCategories(state.categories).map(item =>
+    ['', '新贴文'], ...listCategories(state.categories).map(item =>
       [item.id, (item.pinned ? '置顶 · ' : '') + item.name + (item.archived ? '（已归档）' : item.ended ? '（已结束）' : '')])
   ], current?.id ?? '');
   $('current-count').textContent = (current?.records.length ?? 0) + ' 条链接';
@@ -397,6 +394,10 @@ const actions = {
   'copy-original': id => copy(findCategory(id).url),
   pin: id => editCategory(id, item => { item.pinned = !item.pinned; }),
   'toggle-ended': id => editCategory(id, item => { item.ended = !item.ended; }),
+  'category-new': () => {
+    if (active()) selectCategory('');
+    $('post-name').focus();
+  },
   'category-edit': () => $('post-name').focus(),
   archive: id => {
     const archived = !findCategory(id).archived;
@@ -505,9 +506,19 @@ document.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (button) safely(() => actions[button.dataset.action](button.dataset.id));
 });
+function updatePostSubmit() {
+  const current = active();
+  const button = $('post-submit');
+  button.textContent = current ? '保存修改' : '创建贴文';
+  button.hidden = $('post-name').value === (current?.name ?? '') &&
+    $('post-url').value === (current?.url ?? '');
+}
+
+$('post-form').addEventListener('input', updatePostSubmit);
 $('post-form').addEventListener('submit', event => {
   event.preventDefault();
   safely(() => {
+    if ($('post-submit').hidden) return;
     savePost(active(), postFields());
     notify('贴文已保存。');
   });

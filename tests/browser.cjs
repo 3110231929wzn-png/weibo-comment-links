@@ -19,8 +19,8 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.4'", "prefix + 'test-update'");
-      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.4', '更新测试版本');
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.5'", "prefix + 'test-update'");
+      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.5', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
       res.end(content);
@@ -60,9 +60,9 @@ async function main() {
       return value;
     };
     const category = async (name) => {
-      await page.selectOption('#current-category','');
+      await by('新建贴文').click();
       await page.locator('#post-name').fill(name);
-      await by('保存贴文').click();
+      await by('创建贴文').click();
     };
     const paste = async content => {
       await page.locator('#import-text').fill(content);
@@ -110,7 +110,7 @@ async function main() {
     assert.equal(await page.inputValue('#import-text'),'');
     await more(categoryB,'编辑');
     await page.locator('#post-url').fill('https://weibo.com/example');
-    await by('保存贴文').click();
+    await by('保存修改').click();
     assert.match(await first.textContent(), /分类乙/);
     assert.equal(await categoryB.getByText('打开原微博').getAttribute('href'), 'https://weibo.com/example');
     await more(categoryB, '复制原微博链接');
@@ -120,8 +120,7 @@ async function main() {
     assert.match(await first.textContent(), /分类乙/);
     await more(categoryB, '取消置顶');
     assert.match(await first.textContent(), /分类乙/);
-    await more(categoryB, '编辑');
-    await by('保存贴文').click();
+    assert.ok(await page.locator('#post-submit').isHidden());
     assert.match(await categoryB.textContent(), /创建时间 \d{4}/);
     await more(categoryB, '标记结束');
     assert.match(await picker.locator('option:checked').textContent(), /已结束/);

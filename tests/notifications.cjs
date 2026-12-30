@@ -97,7 +97,8 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
 
     await p.click('#assistant-home');
     const category=async (name,url,ids)=>{
-      await p.selectOption('#current-category','');
+      await btn('新建贴文');
+      assert.equal(await p.inputValue('#post-name'),'');
       await p.fill('#post-name',name);
       await p.fill('#post-url',url);
       await p.fill('#import-text',ids.map(source).join('\n'));
@@ -123,11 +124,8 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     assert.equal(await exported.nth(2).locator('textarea').inputValue(),'没有网址\n1️⃣ '+direct('00004')+'\n\n2️⃣ '+direct('00005'));
     await exported.last().getByRole('button',{name:'复制本组'}).click();
     assert.equal(await clipboard(),first);
-    const [txt]=await Promise.all([
-      p.waitForEvent('download'),
-      exported.last().getByRole('button',{name:'导出 TXT'}).click()
-    ]);
-    assert.equal(await fs.readFile(await txt.path(),'utf8'),first);
+    assert.equal(await p.locator('#export-groups button').count(),5);
+    assert.equal(await p.getByRole('button',{name:/TXT/i}).count(),0);
     await modal('取消');
     assert.deepEqual(await data('data'),original);
     await btn('复制链接');
@@ -147,14 +145,14 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     await modal('取消');
     await p.selectOption('#current-category',original.categories[0].id);
     await p.fill('#post-name','昵称甲更新');
-    await btn('保存贴文');
+    await btn('保存修改');
     await btn('分组导出');
     await modal('全选');
     await modal('导出选中内容');
     assert.equal(await exported.first().locator('h2').textContent(),'昵称甲更新');
     await modal('取消');
     await p.fill('#post-name','昵称甲');
-    await btn('保存贴文');
+    await btn('保存修改');
     await p.selectOption('#current-category',original.categories[0].id);
     const before=await data('data');
     await btn('生成文案');
@@ -198,6 +196,6 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     }
     assert.deepEqual(await data('data'),snapshot);
     console.log('PASS toolbox 12 links, 5/10 groups, spacing, clipboard isolation, unchanged data');
-    console.log('PASS sorted independent export groups, clipboard, TXT content, preview and intact backups');
+    console.log('PASS sorted independent export groups, clipboard, no TXT, preview and intact backups');
   } finally {await browser.close();}
 };

@@ -34,7 +34,7 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     const view = await firstScreen();
     assert.ok(view.top >= 0 && view.bottom > view.top && view.bottom <= view.navTop, JSON.stringify(view));
     await p.fill('#post-name','测试');
-    await click('保存贴文');
+    await click('创建贴文');
     const key='weibo-comment-links:data';
     await p.evaluate(key=>{
       const data=JSON.parse(localStorage.getItem(key));
@@ -46,7 +46,7 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     await p.click('#post-actions [data-action=category-edit]');
     assert.equal(await p.locator('#modal-publishedAt,#modal-note').count(),0);
     await p.fill('#post-name','修改贴文');
-    await click('保存贴文');
+    await click('保存修改');
     const old=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).categories[0],key);
     assert.equal(old.name,'修改贴文');
     assert.equal(old.note,'旧贴文备注');
