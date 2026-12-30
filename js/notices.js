@@ -17,7 +17,7 @@ export function renderNotice(body, {title,post,links}, blocks='', space=true) {
     '任务列表':blocks,
     '任务名称':title,
     '原帖链接':post,
-    '相关链接':urls.join(space?'\n\n':'\n')
+    '相关链接':linkText('',urls,space)
   };
   const source = (post ? body : body.replace(/原博：\{原帖链接\}\r?\n\r?\n/g,'')).split(/\r?\n/);
   const lines = source.map((line,index)=>{

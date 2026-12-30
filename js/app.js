@@ -1,5 +1,5 @@
 import { showTasks, leaveEditor } from './tasks.js';
-import { setupPaste, linkRow, parseLink, scanLinks, directLink } from './links.js';
+import { setupPaste, linkRow, rowPositions, parseLink, scanLinks, directLink } from './links.js';
 import { newCategory, planImport, displayTime, statusOf,
   listCategories, workCategories, switchCategory } from './categories.js';
 import { openGroups, spacing } from './notices.js';
@@ -155,11 +155,14 @@ function showExportGroups(categories) {
 }
 
 setupPaste($('import-text'));
+let positionsFor = rowPositions();
 function renderLinks(category) {
+  if (category?.id !== displayedPost) positionsFor = rowPositions();
+  const positions = positionsFor((category?.records ?? []).map(record => record.rid));
   const root=$('work-links');
   root.hidden=!category?.records.length;
   root.replaceChildren(...(category?.records ?? []).map((record,i)=>{
-    const row=linkRow(i), input=row.querySelector('input');
+    const row=linkRow(positions.get(record.rid)), input=row.querySelector('input');
     input.value=record.source;
     let saved=record;
     input.oninput=event=>{
@@ -193,7 +196,11 @@ function renderLinks(category) {
             if (!batch.size) data.undo=null;
           }
         },redraw);
-        if (!redraw) saved=active().records[i];
+        if (!redraw) {
+          positions.set(rid, positions.get(saved.rid));
+          if (saved.rid !== rid) positions.delete(saved.rid);
+          saved=active().records[i];
+        }
       } catch(error) { notify(error.message); }
     }
     row.querySelector('button').onclick=()=>{

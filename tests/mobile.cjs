@@ -82,11 +82,20 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     assert.ok((await p.inputValue('#export-groups textarea')).includes(d));
     await p.click('#cancel-dialog');
     await p.locator('#work-links button').first().click();
+    assert.equal(await p.locator('#work-links span').innerText(),'2️⃣');
+    await click('生成文案');
+    assert.equal(await p.inputValue('#link-groups textarea'),'修改贴文\n1️⃣ '+d+'\n');
+    await p.click('#cancel-dialog');
     assert.equal(await rows.count(),1);
     await fits();
-    async function deleteWithoutScrollJump(selector) {
-      const button=p.locator(selector).nth(19);
-      await button.evaluate(el=>el.scrollIntoView({block:'center'}));
+    async function deleteWithoutScrollJump(selector, bottom=false) {
+      const labels=p.locator(selector.replace('button','span'));
+      const expected=await labels.allTextContents();
+      const index=bottom ? expected.length-1 : 19;
+      expected.splice(index,1);
+      const button=p.locator(selector).nth(index);
+      if (bottom) await p.evaluate(()=>scrollTo(0,document.body.scrollHeight));
+      else await button.evaluate(el=>el.scrollIntoView({block:'center'}));
       const before=await p.evaluate(()=>scrollY);
       assert.ok(before>0);
       const count=await p.locator(selector).count();
@@ -94,6 +103,7 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
       await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       assert.equal(await p.evaluate(()=>scrollY),before);
       assert.equal(await p.locator(selector).count(),count-1);
+      assert.deepEqual(await labels.allTextContents(),expected);
     }
     await p.goto(base+'#tasks/new');
     await p.fill('[name=title]','测试任务');
@@ -119,12 +129,16 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     await p.setViewportSize({width:1280,height:800});
     await deleteWithoutScrollJump('#link-editor button');
     await p.setViewportSize({width:320,height:740});
-    for(let i=0;i<38;i++) await p.locator('#link-editor button').last().click();
+    await deleteWithoutScrollJump('#link-editor button',true);
+    for(let i=0;i<37;i++) await p.locator('#link-editor button').last().click();
     await click('发布任务');
     await p.click('a[href^="#tasks/edit/"]');
     await links.nth(1).fill(d);
-    await links.nth(2).fill(a);
-    await p.locator('#link-editor button').last().click();
+    await p.locator('#link-editor button').nth(2).click();
+    assert.deepEqual(await p.locator('#link-editor span').allTextContents(),['1️⃣','2️⃣','4️⃣']);
+    await p.locator('#link-editor button').first().click();
+    assert.deepEqual(await p.locator('#link-editor span').allTextContents(),['2️⃣','4️⃣']);
+    await links.last().fill(a);
     await fits();
     await click('保存修改');
     await p.waitForSelector('#generate-notice');
@@ -132,7 +146,7 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     await click('生成通知');
     assert.ok(await p.isChecked('#group-space'));
     await p.uncheck('#group-space');
-    assert.equal(await p.inputValue('#link-groups textarea'),'测试任务\n'+a+'\n'+d);
+    assert.equal(await p.inputValue('#link-groups textarea'),'测试任务\n1️⃣ '+d+'\n2️⃣ '+a);
     await p.reload();
     await click('生成通知');
     assert.ok(!await p.isChecked('#group-space'));
@@ -152,6 +166,7 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     await p.setViewportSize({width:1280,height:800});
     await deleteWithoutScrollJump('#work-links button');
     await p.setViewportSize({width:320,height:740});
+    await deleteWithoutScrollJump('#work-links button',true);
     assert.deepEqual(errors,[]);
     console.log('PASS mobile clipboard, edits, dedup, reload, preferences, output, undo');
   } finally { await browser.close(); }

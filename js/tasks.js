@@ -1,4 +1,4 @@
-import { setupPaste, uniqueLinks, linkRow } from './links.js';
+import { setupPaste, uniqueLinks, linkRow, rowPositions } from './links.js';
 import { setupSelection, taskOrder } from './task-selection.js';
 import { openNotices } from './notices.js';
 import { $, esc, notify, download, options, keepScroll } from './ui.js';
@@ -270,10 +270,12 @@ function editor(snapshot, original) {
   activeEditor={flush,route:location.hash};
   form.oninput=schedule;
   form.onchange=schedule;
+  const positionsFor = rowPositions();
   function draw() {
+    const positions = positionsFor(links);
     $('link-count').textContent=links.length+' 条链接';
     $('link-editor').replaceChildren(...links.map((link,i)=>{
-      const row=linkRow(i), input=row.querySelector('input');
+      const row=linkRow(positions.get(link)), input=row.querySelector('input');
       input.value=link.url;
       input.oninput=()=>link.url=input.value;
       row.querySelector('button').onclick=()=>{

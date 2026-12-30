@@ -45,6 +45,16 @@ export function dialog(title, content, actions) {
   ($('dialog-body').querySelector('input, textarea, select') ?? $('cancel-dialog')).focus();
 }
 
+// Keep enough space below the last row when deleting at the bottom of the page.
+function releaseScrollSpace() {
+  if (window.scrollY === 0) {
+    document.body.style.minHeight = '';
+    window.removeEventListener('scroll', releaseScrollSpace);
+  } else {
+    document.body.style.minHeight = (window.scrollY + window.innerHeight) + 'px';
+  }
+}
+
 export function keepScroll(update) {
   const { scrollX, scrollY } = window;
   const root = document.documentElement;
@@ -53,6 +63,10 @@ export function keepScroll(update) {
   try {
     update();
   } finally {
+    if (scrollY && root.scrollHeight < scrollY + window.innerHeight) {
+      document.body.style.minHeight = (scrollY + window.innerHeight) + 'px';
+      window.addEventListener('scroll', releaseScrollSpace);
+    }
     window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
     root.style.overflowAnchor = previousAnchor;
   }

@@ -76,6 +76,17 @@ export function uniqueLinks(links) {
   });
 }
 
+// Display positions belong only to the open editor. Output uses the surviving links.
+export function rowPositions() {
+  let positions = new Map();
+  let next = 0;
+  return keys => {
+    if (!keys.length) next = 0;
+    positions = new Map(keys.map(key => [key, positions.get(key) ?? next++]));
+    return positions;
+  };
+}
+
 export function linkRow(i) {
   const row=document.createElement('div');
   row.className='link-fields';

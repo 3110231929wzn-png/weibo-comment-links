@@ -50,7 +50,7 @@ module.exports=async (chromium,executablePath,base)=>{
     await p.fill('#modal-name','合并');
     await p.fill('#modal-body','今日通知\n\n{任务列表}\n\n谢谢');
     await btn('保存模板');
-    const urls=shared+'\n\n'+other;
+    const urls='1️⃣ '+shared+'\n\n2️⃣ '+other;
     const expected='今日通知\n\n【数据丙】\n\n【宣传乙】\n'+urls+
       '\n\n【数据甲】\n原博：'+tasks[0].post+'\n\n'+urls+'\n\n谢谢';
     assert.equal(await p.inputValue('#notice-text'),expected);
@@ -135,7 +135,7 @@ module.exports=async (chromium,executablePath,base)=>{
           const group=blocks.nth(i/size);
           const part=links.slice(i,i+size);
           const title=n>size?'第'+'一二三'[i/size]+'组':'';
-          const expected=(title?title+'\n':'')+data[0].title+'\n原博：'+data[0].post+'\n\n'+part.map(l=>l.url).join(blank?'\n\n':'\n');
+          const expected=(title?title+'\n':'')+data[0].title+'\n原博：'+data[0].post+'\n\n'+part.map((l,j)=>'1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟'.split(' ')[j]+' '+l.url).join(blank?'\n\n':'\n');
           assert.equal(await group.locator('button').innerText(),'复制'+title);
           assert.equal(await group.locator('small').first().innerText(),part.length+' 条链接');
           assert.equal(await group.locator('textarea').inputValue(),expected);
