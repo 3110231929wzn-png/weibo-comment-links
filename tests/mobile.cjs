@@ -43,7 +43,8 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     },key);
     await p.reload();
     assert.ok((await firstScreen()).bottom <= view.navTop);
-    await p.click('#post-actions [data-action=category-edit]');
+    assert.equal(await p.locator('.post-picker [data-action=group-export]').count(),1);
+    assert.equal(await p.locator('#current-count + [data-action=category-new]').count(),1);
     assert.equal(await p.locator('#modal-publishedAt,#modal-note').count(),0);
     await p.fill('#post-name','修改贴文');
     await click('保存修改');

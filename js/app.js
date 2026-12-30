@@ -119,7 +119,7 @@ function showExportGroups(categories) {
       <div class="row"><button type="button" class="primary">复制本组</button>
       <small role="status"></small></div>`;
     const text = [category.name, linkText(originalPost(category.url),
-      category.records.map(record => directLink(record.rid)))].join('\n');
+      category.records.map(record => directLink(record.rid)))].join('\n') + '\n';
     const area = section.querySelector('textarea');
     area.value = text;
     const copyButton = section.querySelector('button');
@@ -223,8 +223,7 @@ function renderPostActions(item) {
   const node = $('post-actions');
   if (!item) { node.replaceChildren(); return; }
   const link = safeWebUrl(item.url);
-  node.innerHTML = actionButton('category-edit', '编辑', item.id) +
-    actionButton('category-delete', '删除', item.id, 'class="danger"') +
+  node.innerHTML = actionButton('category-delete', '删除', item.id, 'class="danger"') +
     '<details><summary>更多</summary><div class="post-info">' +
     '<span class="pill">' + statusOf(item) + '</span>' +
     (item.pinned ? '<span class="pin">置顶</span>' : '') +
@@ -396,9 +395,10 @@ const actions = {
   'toggle-ended': id => editCategory(id, item => { item.ended = !item.ended; }),
   'category-new': () => {
     if (active()) selectCategory('');
+    $('post-form').reset();
+    updatePostSubmit();
     $('post-name').focus();
   },
-  'category-edit': () => $('post-name').focus(),
   archive: id => {
     const archived = !findCategory(id).archived;
     editCategory(id, item => { item.archived = archived; });

@@ -19,8 +19,8 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.5'", "prefix + 'test-update'");
-      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.5', '更新测试版本');
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.6'", "prefix + 'test-update'");
+      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.6', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
       res.end(content);
@@ -84,7 +84,7 @@ async function main() {
     await formButton('确认撤销').click();
     assert.match(await page.locator('#current-count').textContent(), /2 条/);
     console.log('PASS empty start; single and mixed batch; within/across batch dedup; invalid details; undo; long RID');
-    const expected = '虚构分类甲\n1️⃣ '+direct(rid1)+'\n\n2️⃣ '+direct(rid2);
+    const expected = '虚构分类甲\n1️⃣ '+direct(rid1)+'\n\n2️⃣ '+direct(rid2)+'\n';
     assert.equal(await preview(), expected);
     await page.reload();
     assert.equal(await preview(), expected);
@@ -108,7 +108,6 @@ async function main() {
     await page.fill('#import-text','暂存甲');
     await picker.selectOption(idB);
     assert.equal(await page.inputValue('#import-text'),'');
-    await more(categoryB,'编辑');
     await page.locator('#post-url').fill('https://weibo.com/example');
     await by('保存修改').click();
     assert.match(await first.textContent(), /分类乙/);

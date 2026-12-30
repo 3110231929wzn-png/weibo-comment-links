@@ -87,7 +87,7 @@ function displayGroups(tasks,edits,settings,body) {
           area.readOnly=false;
           area.rows=Math.max(5,area.rows);
         }
-        const original=[edits ? task.title : '', title, text].filter(Boolean).join('\n');
+        const original=[edits ? task.title : '', title, text].filter(Boolean).join('\n') + (edits ? '\n' : '');
         const copyButton=block.querySelector('button');
         area.value=edits?.get(original) ?? original;
         if(edits) {

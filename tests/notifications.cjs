@@ -118,10 +118,10 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
     await fits();
     const exported=p.locator('#export-groups section');
     assert.deepEqual(await exported.locator('h2').allTextContents(),expectedOrder);
-    const first=['昵称甲\n原博：'+post,'1️⃣ '+direct('00001'),'2️⃣ '+direct('00002')].join('\n\n');
+    const first=['昵称甲\n原博：'+post,'1️⃣ '+direct('00001'),'2️⃣ '+direct('00002')].join('\n\n')+'\n';
     assert.equal(await exported.last().locator('textarea').inputValue(),first);
-    assert.equal(await exported.nth(1).locator('textarea').inputValue(),'重复原帖\n原博：'+post+'\n\n1️⃣ '+direct('00006'));
-    assert.equal(await exported.nth(2).locator('textarea').inputValue(),'没有网址\n1️⃣ '+direct('00004')+'\n\n2️⃣ '+direct('00005'));
+    assert.equal(await exported.nth(1).locator('textarea').inputValue(),'重复原帖\n原博：'+post+'\n\n1️⃣ '+direct('00006')+'\n');
+    assert.equal(await exported.nth(2).locator('textarea').inputValue(),'没有网址\n1️⃣ '+direct('00004')+'\n\n2️⃣ '+direct('00005')+'\n');
     await exported.last().getByRole('button',{name:'复制本组'}).click();
     assert.equal(await clipboard(),first);
     assert.equal(await p.locator('#export-groups button').count(),5);
@@ -187,7 +187,7 @@ module.exports=async (chromium,executablePath,base,source,direct)=>{
       for(let i=0;i<ids.length;i+=size){
         const group=groups.nth(i/size);
         const title='第'+'一二三'[i/size]+'组';
-        const expected='分组测试\n'+title+'\n原博：'+post+'\n\n'+ids.slice(i,i+size).map((id,j)=>emoji[j]+' '+direct(id)).join(space?'\n\n':'\n');
+        const expected='分组测试\n'+title+'\n原博：'+post+'\n\n'+ids.slice(i,i+size).map((id,j)=>emoji[j]+' '+direct(id)).join(space?'\n\n':'\n')+'\n';
         assert.equal(await group.locator('textarea').inputValue(),expected);
         await group.getByText('复制'+title,{exact:true}).click();
         await group.getByText(title+'已复制').waitFor();
