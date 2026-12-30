@@ -2,7 +2,7 @@ import { showTasks, leaveEditor } from './tasks.js';
 import { setupPaste, linkRow, parseLink, scanLinks, directLink } from './links.js';
 import { newCategory, planImport, displayTime, statusOf,
   listCategories, workCategories, switchCategory } from './categories.js';
-import { openGroups } from './notices.js';
+import { openGroups, spacing } from './notices.js';
 import { linkText, originalPost } from './compose.js';
 import { KEY, legacyBackup, removeLegacyBackup, freshState, loadState, saveState, validate, mergeBackup, safeWebUrl } from './storage.js';
 import { $, esc, options, field, dialog, notify, copy, download, keepScroll } from './ui.js';
@@ -83,6 +83,7 @@ const pendingImports = new Map();
 let displayedPost;
 let displayedMetadata;
 function generateDraft() {
+  saveOriginalUrl();
   const {id,name,url,records}=active();
   const links=records.map(r=>({url:directLink(r.rid)}));
   const edits=previews.get(id) ?? new Map();
@@ -90,11 +91,25 @@ function generateDraft() {
   openGroups([{title:name,post:originalPost(url),links}],edits);
 }
 function chooseExport() {
-  const categories=[...state.categories].sort((a,b)=>
+  saveOriginalUrl();
+  const seen = new Set();
+  const sorted = [...state.categories].sort((a,b)=>
     (Date.parse(b.updatedAt ?? b.createdAt) || 0) - (Date.parse(a.updatedAt ?? a.createdAt) || 0));
+  const categories = sorted.filter(item => {
+    const url = originalPost(item.url);
+    if (!url || !item.records.length) return true;
+    if (seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  });
+  const current = active();
+  const currentUrl = current && originalPost(current.url);
+  const selectedPost = currentUrl && current.records.length
+    ? categories.find(item => item.records.length && originalPost(item.url) === currentUrl)
+    : current;
   if (!categories.some(c=>c.records.length)) return notify('暂无可导出的评论链接。');
   const choices=categories.map((c,i)=>`<label class="check"><input type="checkbox" value="${i}"
-    ${c.id===active()?.id && c.records.length?'checked':''} ${c.records.length?'':'disabled'}>
+    ${c.id===selectedPost?.id && c.records.length?'checked':''} ${c.records.length?'':'disabled'}>
     <span>${esc(c.name)}${c.archived?'（已归档）':''} · ${c.records.length} 条</span></label>`).join('');
   dialog('选择要导出的贴文',`<div class="row"><button type="button" id="groups-all">全选</button>
     <button type="button" id="groups-none">清空选择</button></div><div id="groups-list">${choices}</div>`,
@@ -111,6 +126,7 @@ function chooseExport() {
 function showExportGroups(categories) {
   dialog('分组导出', '<div id="export-groups"></div>', []);
   const root = $('export-groups');
+  const spaced = spacing(true);
   for (const category of categories) {
     const section = document.createElement('section');
     section.innerHTML = `<h2>${esc(category.name)}</h2>
@@ -118,7 +134,7 @@ function showExportGroups(categories) {
       <div class="row"><button type="button" class="primary">复制本组</button>
       <small role="status"></small></div>`;
     const text = [category.name, linkText(originalPost(category.url),
-      category.records.map(record => directLink(record.rid)))].join('\n') + '\n';
+      category.records.map(record => directLink(record.rid)), spaced)].join('\n') + '\n\n';
     const area = section.querySelector('textarea');
     area.value = text;
     const copyButton = section.querySelector('button');
@@ -505,11 +521,24 @@ document.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (button) safely(() => actions[button.dataset.action](button.dataset.id));
 });
+function saveOriginalUrl() {
+  const current = active();
+  if (!current || current.id !== displayedPost) return;
+  const url = $('post-url').value.trim();
+  if (url === current.url) return;
+  if (url && !safeWebUrl(url)) throw new Error('请输入有效的 HTTP 或 HTTPS 原微博链接。');
+  editCategory(current.id, item => { item.url = url; }, false);
+  displayedMetadata = JSON.stringify([current.id, current.name, url]);
+  renderPostActions(active());
+}
+
+$('post-url').addEventListener('change', () => safely(saveOriginalUrl));
+window.addEventListener('pagehide', () => safely(saveOriginalUrl));
+
 function updatePostSubmit() {
   const current = active();
   const button = $('post-submit');
-  button.hidden = !current || ($('post-name').value === current.name &&
-    $('post-url').value === current.url);
+  button.hidden = !current || $('post-name').value === current.name;
 }
 
 $('post-form').addEventListener('input', updatePostSubmit);

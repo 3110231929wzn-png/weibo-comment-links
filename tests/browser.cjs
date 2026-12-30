@@ -19,8 +19,8 @@ async function fixture() {
     if (!/^[a-z0-9/_-]+\.(js|html|json|css|png)$/i.test(name)) return res.writeHead(404).end();
     try {
       let content = await fs.readFile(path.join(__dirname, '..', name));
-      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.7'", "prefix + 'test-update'");
-      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.7', '更新测试版本');
+      if (updated && name === 'sw.js') content = content.toString().replace("prefix + '2.1.9'", "prefix + 'test-update'");
+      if (updated && name === 'index.html') content = content.toString().replace('版本 2.1.9', '更新测试版本');
       res.setHeader('Content-Type', types[path.extname(name)]);
       res.setHeader('Cache-Control', 'no-cache');
       res.end(content);
@@ -109,7 +109,8 @@ async function main() {
     await picker.selectOption(idB);
     assert.equal(await page.inputValue('#import-text'),'');
     await page.locator('#post-url').fill('https://weibo.com/example');
-    await by('保存修改').click();
+    await page.locator('#post-url').blur();
+    assert.ok(await page.locator('#post-submit').isHidden());
     assert.match(await first.textContent(), /分类乙/);
     assert.equal(await categoryB.getByText('打开原微博').getAttribute('href'), 'https://weibo.com/example');
     await more(categoryB, '复制原微博链接');

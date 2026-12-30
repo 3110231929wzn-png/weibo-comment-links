@@ -3,7 +3,7 @@ import { $, esc, copy, dialog, field, options } from './ui.js';
 import { saveTasks } from './task-store.js';
 
 const spaceKey=tool=>'weibo-comment-links:space:'+(tool?'work':'tasks');
-function spacing(tool) {
+export function spacing(tool) {
   try { return localStorage.getItem(spaceKey(tool))!=='false'; }
   catch { return true; }
 }
