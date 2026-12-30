@@ -26,9 +26,14 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
       assert.equal(await p.inputValue(id),[a,b,c,direct('001'),''].join('\n'));
     };
     const fits=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const firstScreen = () => p.evaluate(() => {
+      const box = document.querySelector('#import-text').getBoundingClientRect();
+      return { scroll: scrollY, top: box.top, bottom: box.bottom, navTop: document.querySelector('nav').getBoundingClientRect().top };
+    });
     await p.goto(base+'#work');
-    await click('新建贴文');
-    await p.fill('#modal-name','测试');
+    const view = await firstScreen();
+    assert.ok(view.top >= 0 && view.bottom > view.top && view.bottom <= view.navTop, JSON.stringify(view));
+    await p.fill('#post-name','测试');
     await click('保存贴文');
     const key='weibo-comment-links:data';
     await p.evaluate(key=>{
@@ -37,9 +42,10 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
       localStorage.setItem(key,JSON.stringify(data));
     },key);
     await p.reload();
+    assert.ok((await firstScreen()).bottom <= view.navTop);
     await p.click('#post-actions [data-action=category-edit]');
     assert.equal(await p.locator('#modal-publishedAt,#modal-note').count(),0);
-    await p.fill('#modal-name','修改贴文');
+    await p.fill('#post-name','修改贴文');
     await click('保存贴文');
     const old=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).categories[0],key);
     assert.equal(old.name,'修改贴文');
@@ -66,11 +72,22 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     assert.equal((await p.evaluate(()=>navigator.clipboard.readText())).replaceAll('\r',''),direct('001')+'\n'+d);
     await click('分组导出');
     await click('导出选中内容');
-    assert.ok((await p.inputValue('#group-output')).includes(d));
+    assert.ok((await p.inputValue('#export-groups textarea')).includes(d));
     await p.click('#cancel-dialog');
     await p.locator('#work-links button').first().click();
     assert.equal(await rows.count(),1);
     await fits();
+    async function deleteWithoutScrollJump(selector) {
+      const button=p.locator(selector).nth(19);
+      await button.evaluate(el=>el.scrollIntoView({block:'center'}));
+      const before=await p.evaluate(()=>scrollY);
+      assert.ok(before>0);
+      const count=await p.locator(selector).count();
+      await button.click();
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await p.evaluate(()=>scrollY),before);
+      assert.equal(await p.locator(selector).count(),count-1);
+    }
     await p.goto(base+'#tasks/new');
     await p.fill('[name=title]','测试任务');
     await enter('#batch');
@@ -88,6 +105,14 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     assert.equal(await p.locator('#link-editor span').last().innerText(),'1️⃣1️⃣');
     await fits();
     for(let i=0;i<7;i++) await p.locator('#link-editor button').last().click();
+    const extra=Array.from({length:40},(_,i)=>'https://example.org/scroll/'+i);
+    await p.fill('#batch',extra.join('\n'));
+    await click('识别并添加链接');
+    await deleteWithoutScrollJump('#link-editor button');
+    await p.setViewportSize({width:1280,height:800});
+    await deleteWithoutScrollJump('#link-editor button');
+    await p.setViewportSize({width:320,height:740});
+    for(let i=0;i<38;i++) await p.locator('#link-editor button').last().click();
     await click('发布任务');
     await p.click('a[href^="#tasks/edit/"]');
     await links.nth(1).fill(d);
@@ -107,12 +132,19 @@ module.exports=async(chromium,executablePath,base,source,direct)=>{
     await p.check('#group-space');
     await p.click('#cancel-dialog');
     await p.goto(base+'#work');
+    assert.ok((await firstScreen()).bottom <= view.navTop);
     await click('生成文案');
     assert.ok(!await p.isChecked('#group-space'));
     await p.click('#cancel-dialog');
     await p.click('#undo');
     await click('确认撤销');
     assert.equal(await rows.count(),0);
+    await p.fill('#import-text',Array.from({length:40},(_,i)=>source(String(10000+i))).join('\n'));
+    await click('导入链接');
+    await deleteWithoutScrollJump('#work-links button');
+    await p.setViewportSize({width:1280,height:800});
+    await deleteWithoutScrollJump('#work-links button');
+    await p.setViewportSize({width:320,height:740});
     assert.deepEqual(errors,[]);
     console.log('PASS mobile clipboard, edits, dedup, reload, preferences, output, undo');
   } finally { await browser.close(); }

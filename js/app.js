@@ -3,9 +3,9 @@ import { setupPaste, linkRow, parseLink, scanLinks, directLink } from './links.j
 import { newCategory, planImport, displayTime, statusOf,
   listCategories, workCategories, switchCategory } from './categories.js';
 import { openGroups } from './notices.js';
-import { groupedComments, originalPost } from './compose.js';
+import { linkText, originalPost } from './compose.js';
 import { KEY, legacyBackup, removeLegacyBackup, freshState, loadState, saveState, validate, mergeBackup, safeWebUrl } from './storage.js';
-import { $, esc, options, field, dialog, notify, copy, download } from './ui.js';
+import { $, esc, options, field, dialog, notify, copy, download, keepScroll } from './ui.js';
 import { initPwa, applyUpdate, checkUpdate, installApp } from './pwa.js';
 
 let state, raw, storageError, report;
@@ -82,15 +82,17 @@ function renderReport() {
 const previews = new Map();
 const pendingImports = new Map();
 let displayedPost;
+let displayedMetadata;
 function generateDraft() {
-  const {id,url,records}=active();
+  const {id,name,url,records}=active();
   const links=records.map(r=>({url:directLink(r.rid)}));
   const edits=previews.get(id) ?? new Map();
   previews.set(id,edits);
-  openGroups([{post:originalPost(url),links}],edits);
+  openGroups([{title:name,post:originalPost(url),links}],edits);
 }
 function chooseExport() {
-  const categories=state.categories;
+  const categories=[...state.categories].sort((a,b)=>
+    (Date.parse(b.updatedAt ?? b.createdAt) || 0) - (Date.parse(a.updatedAt ?? a.createdAt) || 0));
   if (!categories.some(c=>c.records.length)) return notify('暂无可导出的评论链接。');
   const choices=categories.map((c,i)=>`<label class="check"><input type="checkbox" value="${i}"
     ${c.id===active()?.id && c.records.length?'checked':''} ${c.records.length?'':'disabled'}>
@@ -100,16 +102,45 @@ function chooseExport() {
     [{label:'导出选中内容',run(){
       const selected=[...$('groups-list').querySelectorAll('input:checked')].map(input=>categories[input.value]);
       if (!selected.length) throw Error('请选择要导出的贴文。');
-      const text=groupedComments(selected);
-      queueMicrotask(()=>{
-        dialog('按原微博分组导出','<textarea id="group-output" aria-label="评论分组预览" readonly rows="11"></textarea>',
-          [{label:'复制全部',run:()=>copy(text)}]);
-        $('group-output').value=text;
-      });
+      queueMicrotask(()=>showExportGroups(selected));
     }}]);
   const toggle=checked=>$('groups-list').querySelectorAll('input:enabled').forEach(box=>box.checked=checked);
   $('groups-all').onclick=()=>toggle(true);
   $('groups-none').onclick=()=>toggle(false);
+}
+
+function showExportGroups(categories) {
+  dialog('分组导出', '<div id="export-groups"></div>', []);
+  const root = $('export-groups');
+  for (const category of categories) {
+    const section = document.createElement('section');
+    section.innerHTML = `<h2>${esc(category.name)}</h2>
+      <textarea aria-label="通知正文" rows="5" readonly></textarea>
+      <div class="row"><button type="button" class="primary">复制本组</button>
+      <button type="button">导出 TXT</button><small role="status"></small></div>`;
+    const text = [category.name, linkText(originalPost(category.url),
+      category.records.map(record => directLink(record.rid)))].join('\n');
+    const area = section.querySelector('textarea');
+    area.value = text;
+    const [copyButton, exportButton] = section.querySelectorAll('button');
+    const status = section.querySelector('[role=status]');
+    copyButton.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = '已复制本组';
+      } catch {
+        area.focus();
+        area.select();
+        status.textContent = '已选中本组通知，请手动复制';
+      }
+    };
+    exportButton.onclick = () => {
+      const name = category.name.replace(/[^\p{L}\p{N} _-]/gu, '_').slice(0, 80);
+      download('微博通知-' + name + '-' + fileDate() + '.txt', text, 'text/plain;charset=utf-8');
+    };
+    root.append(section);
+  }
+  root.querySelector('button')?.focus();
 }
 
 setupPaste($('import-text'));
@@ -155,7 +186,7 @@ function renderLinks(category) {
       } catch(error) { notify(error.message); }
     }
     row.querySelector('button').onclick=()=>{
-      try { removeRecords(category.id,new Set([saved.rid])); }
+      try { keepScroll(() => removeRecords(category.id,new Set([saved.rid]))); }
       catch(error) { notify(error.message); }
     };
     return row;
@@ -166,16 +197,22 @@ function renderWork() {
   const current = active();
   renderPostActions(current);
   renderLinks(current);
-  $('import-form').closest('section').hidden = !!current?.archived;
+  $('import-section').hidden = !!current?.archived;
+  const metadata = JSON.stringify([current?.id, current?.name, current?.url]);
+  if (metadata !== displayedMetadata) {
+    displayedMetadata = metadata;
+    $('post-name').value = current?.name ?? '';
+    $('post-url').value = current?.url ?? '';
+  }
   if (current?.id !== displayedPost) {
     selected.clear();
     $('record-search').value = '';
-    if (displayedPost) pendingImports.set(displayedPost, $('import-text').value);
+    pendingImports.set(displayedPost, $('import-text').value);
     displayedPost = current?.id;
     $('import-text').value = pendingImports.get(displayedPost) ?? '';
   }
   $('current-category').innerHTML = options([
-    ['', '请选择贴文'], ...listCategories(state.categories).map(item =>
+    ['', '新建贴文'], ...listCategories(state.categories).map(item =>
       [item.id, (item.pinned ? '置顶 · ' : '') + item.name + (item.archived ? '（已归档）' : item.ended ? '（已结束）' : '')])
   ], current?.id ?? '');
   $('current-count').textContent = (current?.records.length ?? 0) + ' 条链接';
@@ -252,25 +289,30 @@ function selectCategory(id) {
   commit(data => switchCategory(data, id || null));
 }
 
-function categoryForm(id) {
-  const category = findCategory(id);
-  dialog(category ? '编辑贴文' : '新建贴文',
-    field('name', '贴文名称', category?.name, { required: true }) +
-    field('url', '原微博链接（选填）', category?.url, { type: 'url' }),
-    [{ label: '保存贴文', run(values) {
-      const name = values.name.trim(), url = values.url.trim();
-      if (!name) throw new Error('请输入贴文名称。');
-      if (url && !safeWebUrl(url)) throw new Error('请输入 HTTP 或 HTTPS 原微博链接。');
-      if (category) editCategory(id, item => Object.assign(item, { name, url }));
-      else {
-        const item = newCategory(name, url);
-        commit(data => {
-          data.categories.push(item);
-          switchCategory(data, item.id);
-        });
-      }
-      notify('贴文已保存。');
-    } }]);
+function postFields() {
+  const name = $('post-name').value.trim(), url = $('post-url').value.trim();
+  if (!name) throw new Error('请输入贴文名称。');
+  if (url && !safeWebUrl(url)) throw new Error('请输入 HTTP 或 HTTPS 原微博链接。');
+  return { name, url };
+}
+
+function savePost(category, fields, change = () => {}) {
+  if (category) {
+    editCategory(category.id, (item, data) => {
+      Object.assign(item, fields);
+      change(item, data);
+    });
+  } else {
+    const item = newCategory(fields.name, fields.url);
+    commit(data => {
+      change(item, data);
+      data.categories.push(item);
+      switchCategory(data, item.id);
+    }, false, false);
+    pendingImports.set(item.id, $('import-text').value);
+    render();
+    pendingImports.delete(undefined);
+  }
 }
 
 function confirmAction(title, message, label, run, destructive = true) {
@@ -280,15 +322,21 @@ function confirmAction(title, message, label, run, destructive = true) {
 function importLinks(event) {
   event.preventDefault();
   const category = active();
-  if (!category || category.archived) return notify('请先选择或新建贴文。');
+  if (category?.archived) return;
   const scan = scanLinks($('import-text').value);
   if (!scan.found.length && !scan.invalid.length) return notify('请先粘贴要导入的内容。');
-  const { records, duplicates } = planImport(category, scan.found);
-  if (records.length) editCategory(category.id, (item, data) => {
-    item.records.push(...records);
-    data.undo = { category: item.id, rids: records.map(record => record.rid) };
-  });
-  report = { id: category.id, scan, added: records.length, duplicates };
+  const { records, duplicates } = planImport(category ?? { records: [] }, scan.found);
+  if (records.length || (category && scan.found.length)) {
+    const fields = postFields();
+    if (records.length || fields.name !== category.name || fields.url !== category.url) {
+      savePost(category, fields, (item, data) => {
+        if (!records.length) return;
+        item.records.push(...records);
+        data.undo = { category: item.id, rids: records.map(record => record.rid) };
+      });
+    }
+  }
+  report = { id: active()?.id, scan, added: records.length, duplicates };
   if (scan.found.length) $('import-text').value = '';
   renderReport();
   notify(records.length ? '已导入 ' + records.length + ' 条链接。' : '本次没有新增链接，请查看导入结果。');
@@ -335,6 +383,7 @@ function replaceState(next) {
   previews.clear();
   pendingImports.clear();
   displayedPost = undefined;
+  displayedMetadata = undefined;
   $('import-text').value = '';
   commit(data => Object.assign(data, next), true);
   selected.clear();
@@ -345,11 +394,10 @@ function replaceState(next) {
 }
 
 const actions = {
-  'category-new': () => categoryForm(),
   'copy-original': id => copy(findCategory(id).url),
   pin: id => editCategory(id, item => { item.pinned = !item.pinned; }),
   'toggle-ended': id => editCategory(id, item => { item.ended = !item.ended; }),
-  'category-edit': id => categoryForm(id),
+  'category-edit': () => $('post-name').focus(),
   archive: id => {
     const archived = !findCategory(id).archived;
     editCategory(id, item => { item.archived = archived; });
@@ -456,6 +504,13 @@ function safely(run) {
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (button) safely(() => actions[button.dataset.action](button.dataset.id));
+});
+$('post-form').addEventListener('submit', event => {
+  event.preventDefault();
+  safely(() => {
+    savePost(active(), postFields());
+    notify('贴文已保存。');
+  });
 });
 $('import-form').addEventListener('submit', event => safely(() => importLinks(event)));
 $('current-category').addEventListener('change', event => safely(() => selectCategory(event.target.value)));

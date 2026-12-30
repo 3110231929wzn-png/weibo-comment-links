@@ -45,6 +45,19 @@ export function dialog(title, content, actions) {
   ($('dialog-body').querySelector('input, textarea, select') ?? $('cancel-dialog')).focus();
 }
 
+export function keepScroll(update) {
+  const { scrollX, scrollY } = window;
+  const root = document.documentElement;
+  const previousAnchor = root.style.overflowAnchor;
+  root.style.overflowAnchor = 'none';
+  try {
+    update();
+  } finally {
+    window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+    root.style.overflowAnchor = previousAnchor;
+  }
+}
+
 let toastTimer;
 export function notify(message) {
   const toast = $('toast');

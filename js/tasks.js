@@ -1,7 +1,7 @@
 import { setupPaste, uniqueLinks, linkRow } from './links.js';
 import { setupSelection, taskOrder } from './task-selection.js';
 import { openNotices } from './notices.js';
-import { $, esc, notify, download, options } from './ui.js';
+import { $, esc, notify, download, options, keepScroll } from './ui.js';
 import { draftFields, taskCategories, taskKey, readTasks, saveTasks, serialize, parseTaskBackup, statuses, extractLinks } from './task-store.js';
 
 const root = $('tasks');
@@ -278,7 +278,7 @@ function editor(snapshot, original) {
       input.oninput=()=>link.url=input.value;
       row.querySelector('button').onclick=()=>{
         links.splice(i,1);
-        draw();
+        keepScroll(draw);
         schedule();
       };
       return row;
